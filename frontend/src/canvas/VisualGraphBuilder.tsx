@@ -372,9 +372,10 @@ export const VisualGraphBuilder: React.FC = () => {
     return nodes.map((node) => {
       const state = nodeStates[node.id];
       const execStatus = state?.status ?? 'pending';
+      const executedClass = state?.hasExecuted ? 'nf-exec-node--executed' : '';
       return {
         ...node,
-        className: `nf-exec-node nf-exec-node--${execStatus}`,
+        className: `nf-exec-node nf-exec-node--${execStatus} ${executedClass}`.trim(),
         ariaLabel: `${String(node.data?.label || node.type || node.id)} (${execStatus})`,
       };
     });
@@ -610,6 +611,34 @@ export const VisualGraphBuilder: React.FC = () => {
                 return '#6366F1';
               }}
             />
+            <Panel
+              position="top-left"
+              className="bg-slate-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-slate-700/80 text-[10px] text-slate-300 flex flex-wrap items-center gap-2.5"
+            >
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                Running: <strong className="font-mono">{executionState.activeNodeIds.length}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                Success: <strong className="font-mono">{executionState.completedNodeIds.length}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                Alert: <strong className="font-mono">{executionState.alertNodeIds.length}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-rose-400" />
+                Failed: <strong className="font-mono">{executionState.failedNodeIds.length}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-400">
+                <span className="w-2 h-2 rounded-full bg-slate-500" />
+                Pending:{' '}
+                <strong className="font-mono">
+                  {Math.max(0, nodes.length - executionState.executedNodeIds.length)}
+                </strong>
+              </span>
+            </Panel>
             <Panel position="bottom-center" className="bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full border border-slate-700 text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
               <span
                 className={`w-2 h-2 rounded-full ${

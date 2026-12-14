@@ -23,6 +23,7 @@ import {
   CheckCircle,
   Activity,
   Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 
 import { customNodeTypes } from '../nodes';
@@ -373,10 +374,12 @@ export const VisualGraphBuilder: React.FC = () => {
       const state = nodeStates[node.id];
       const execStatus = state?.status ?? 'pending';
       const executedClass = state?.hasExecuted ? 'nf-exec-node--executed' : '';
+      const nodeLabel = String(node.data?.label || node.type || node.id);
+      const timingNote = state?.hasExecuted ? `, ${state.executionTimeMs}ms` : '';
       return {
         ...node,
         className: `nf-exec-node nf-exec-node--${execStatus} ${executedClass}`.trim(),
-        ariaLabel: `${String(node.data?.label || node.type || node.id)} (${execStatus})`,
+        ariaLabel: `${nodeLabel} (${execStatus}${timingNote})`,
       };
     });
   }, [nodes, nodeStates]);
@@ -489,6 +492,18 @@ export const VisualGraphBuilder: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
             <span>Validate & Compile</span>
           </button>
+
+          {executionState.executedNodeIds.length > 0 && pipelineStatus !== 'running' && (
+            <button
+              type="button"
+              onClick={resetExecution}
+              title="Reset execution highlights"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          )}
 
           {pipelineStatus === 'running' ? (
             <div className="flex items-center gap-1.5">

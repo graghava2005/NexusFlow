@@ -1,7 +1,27 @@
 .react-flow__node.nf-exec-node {
   position: relative;
   border-radius: 0.75rem;
-  transition: box-shadow 0.25s ease, transform 0.2s ease, opacity 0.2s ease;
+  transition: box-shadow 0.25s ease, transform 0.18s ease, opacity 0.2s ease, filter 0.2s ease;
+}
+
+.react-flow__node.nf-exec-node:hover {
+  transform: translateY(-1px);
+}
+
+.react-flow__node.nf-exec-node:hover > div {
+  filter: brightness(1.06);
+}
+
+.react-flow__node.nf-exec-node.selected > div {
+  box-shadow: 0 0 0 2px #38bdf8, 0 12px 26px -8px rgba(56, 189, 248, 0.45) !important;
+}
+
+.react-flow__node.nf-exec-node--executed:not(.nf-exec-node--running):not(.nf-exec-node--failed) > div {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
 }
 
 .react-flow__node.nf-exec-node::after {
@@ -131,8 +151,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .react-flow__node.nf-exec-node,
-  .react-flow__node.nf-exec-node > div {
+  .react-flow__node.nf-exec-node > div,
+  .react-flow__node.nf-exec-node::after {
     transition: none !important;
     animation: none !important;
+    transform: none !important;
   }
 }

@@ -57,6 +57,16 @@ function formatDurationCompact(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+function formatOutputPreview(val: unknown): string | null {
+  if (val === undefined || val === null) return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val.toFixed(1) : null;
+  if (typeof val === 'string') return val.length > 18 ? `${val.slice(0, 18)}…` : val;
+  if (typeof val === 'object' && 'conditionMet' in (val as Record<string, unknown>)) {
+    return (val as { conditionMet?: boolean }).conditionMet ? 'MATCH' : 'PASS';
+  }
+  return null;
+}
+
 function wrapWithExecutionOverlay(
   Component: React.ComponentType<any>
 ): React.ComponentType<NodeProps> {
@@ -68,11 +78,13 @@ function wrapWithExecutionOverlay(
     const durationText = hasExecuted
       ? formatDurationCompact(execState?.lastDurationMs ?? execState?.executionTimeMs)
       : null;
+    const outputPreview = hasExecuted ? formatOutputPreview(execState?.outputValue) : null;
 
     const tooltip = [
       `Node: ${String((props.data as Record<string, unknown>)?.label || props.type || props.id)}`,
       `Status: ${status.toUpperCase()}`,
       hasExecuted ? `Duration: ${durationText}` : null,
+      outputPreview ? `Output: ${outputPreview}` : null,
       execState?.executionCount ? `Runs: ${execState.executionCount}` : null,
       execState?.timestamp
         ? `Updated: ${new Date(execState.timestamp).toLocaleTimeString()}`
@@ -82,15 +94,23 @@ function wrapWithExecutionOverlay(
       .join(' | ');
 
     return (
-      <div className="nf-node-exec-shell" title={tooltip} data-exec-status={status}>
+      <div
+        className={`nf-node-exec-shell ${props.selected ? 'nf-node-exec-shell--selected' : ''}`.trim()}
+        title={tooltip}
+        data-exec-status={status}
+      >
         <span className="sr-only">
           Node execution status: {status}
           {durationText ? `, duration ${durationText}` : ''}
+          {outputPreview ? `, output ${outputPreview}` : ''}
         </span>
         <Component {...props} />
         {hasExecuted && (
           <div className={`nf-node-exec-meta nf-node-exec-meta--${status}`}>
             <span className="nf-node-exec-duration">{durationText}</span>
+            {outputPreview && (
+              <span className="nf-node-exec-output">{outputPreview}</span>
+            )}
             <span className="nf-node-exec-count">#{execState.executionCount}</span>
           </div>
         )}
@@ -722,7 +742,14 @@ export const VisualGraphBuilder: React.FC = () => {
         <NodePalette />
 
         {/* Center React Flow Canvas */}
-        <div className="flex-1 h-full w-full relative">
+        <div
+          className="flex-1 h-full w-full relative"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && selectedNode) {
+              setSelectedNode(null);
+            }
+          }}
+        >
           <NodeExecutionContext.Provider value={nodeStates}>
             <ReactFlow
               nodes={renderedNodes}

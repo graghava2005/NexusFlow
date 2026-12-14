@@ -151,6 +151,12 @@
 
 .nf-node-exec-shell {
   position: relative;
+  transition: transform 0.16s ease;
+}
+
+.nf-node-exec-shell--selected .nf-node-exec-meta {
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
 }
 
 .nf-node-exec-meta {
@@ -160,18 +166,51 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.1rem 0.45rem;
+  padding: 0.125rem 0.5rem;
   border-radius: 9999px;
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
   font-size: 0.5625rem;
   font-weight: 700;
   line-height: 1.25;
-  background-color: rgba(11, 17, 32, 0.94);
+  background-color: rgba(11, 17, 32, 0.95);
   border: 1px solid rgba(51, 65, 85, 0.85);
   color: #cbd5e1;
   pointer-events: none;
   z-index: 6;
   box-shadow: 0 4px 10px -2px rgba(0, 0, 0, 0.55);
+  transition: transform 0.18s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.react-flow__node.nf-exec-node:hover .nf-node-exec-meta {
+  transform: translateY(1px);
+}
+
+.nf-node-exec-output {
+  padding-left: 0.35rem;
+  border-left: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-node-exec-count {
+  padding-left: 0.35rem;
+  border-left: 1px solid rgba(148, 163, 184, 0.28);
+  opacity: 0.85;
+}
+
+@media (max-width: 768px) {
+  .react-flow__node.nf-exec-node::after,
+  .nf-node-exec-meta {
+    font-size: 0.5rem;
+    padding: 0.08rem 0.36rem;
+  }
+
+  .nf-node-exec-output {
+    display: none;
+  }
 }
 
 .nf-node-exec-meta--running {
@@ -194,14 +233,12 @@
   color: #f87171;
 }
 
-.nf-node-exec-count {
-  opacity: 0.82;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .react-flow__node.nf-exec-node,
   .react-flow__node.nf-exec-node > div,
-  .react-flow__node.nf-exec-node::after {
+  .react-flow__node.nf-exec-node::after,
+  .nf-node-exec-shell,
+  .nf-node-exec-meta {
     transition: none !important;
     animation: none !important;
     transform: none !important;

@@ -21,6 +21,7 @@ import '../styles/TelemetryDashboard.css';
 
 export interface TelemetryDashboardProps {
   initialDeviceId?: string;
+  onDeviceFilterChange?: (deviceId: string) => void;
   onNavigateToRules?: () => void;
 }
 
@@ -150,6 +151,7 @@ DeviceMatrixCard.displayName = 'DeviceMatrixCard';
 
 export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
   initialDeviceId = 'all',
+  onDeviceFilterChange,
   onNavigateToRules,
 }) => {
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(initialDeviceId);
@@ -160,11 +162,23 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
     setSelectedDeviceId(initialDeviceId);
   }, [initialDeviceId]);
 
-  const { graphStatuses } = useWebSocket();
+  const updateSelectedDevice = React.useCallback(
+    (nextId: string) => {
+      setSelectedDeviceId(nextId);
+      onDeviceFilterChange?.(nextId);
+    },
+    [onDeviceFilterChange]
+  );
+
+  const { graphStatuses, nodeExecutions } = useWebSocket();
   const activePipelinesCount = useMemo(
     () =>
       Object.values(graphStatuses).filter((g) => g.status === 'active').length,
     [graphStatuses]
+  );
+  const liveExecutedNodesCount = useMemo(
+    () => Object.keys(nodeExecutions).length,
+    [nodeExecutions]
   );
 
   const {
@@ -246,9 +260,13 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
     return deviceEntries.filter((d) => d.status === statusFilter);
   }, [deviceEntries, statusFilter]);
 
-  const handleToggleDeviceSelection = React.useCallback((devId: string) => {
-    setSelectedDeviceId((prev) => (prev === devId ? 'all' : devId));
-  }, []);
+  const handleToggleDeviceSelection = React.useCallback(
+    (devId: string) => {
+      const next = selectedDeviceId === devId ? 'all' : devId;
+      updateSelectedDevice(next);
+    },
+    [selectedDeviceId, updateSelectedDevice]
+  );
 
   // Resolve the reading currently highlighted in the top SensorMetricCard grid
   const activeReading: TelemetryReading | null = useMemo(() => {
@@ -342,7 +360,7 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
           <select
             aria-label="Filter by sensor device"
             value={selectedDeviceId}
-            onChange={(e) => setSelectedDeviceId(e.target.value)}
+            onChange={(e) => updateSelectedDevice(e.target.value)}
             className="nf-dashboard-select"
           >
             <option value="all">All Devices ({deviceEntries.length})</option>
@@ -436,38 +454,48 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
         </div>
       </div>
 
-      {/* Fleet Averages Bar */}
-      {summary.reportingCount > 0 && (
+      {/* Fleet Averages & Rule Engine Execution Summary Bar */}
+      {(summary.reportingCount > 0 || activePipelinesCount > 0 || liveExecutedNodesCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-nexus-card/70 border border-nexus-border text-xs text-slate-300">
-          <span className="font-semibold text-slate-400 uppercase tracking-wider text-[11px]">
-            Fleet Averages ({summary.reportingCount} reporting):
-          </span>
-          <div className="flex flex-wrap items-center gap-4 font-mono">
-            <span>
-              Temp:{' '}
-              <strong className="text-red-400">
-                {summary.avgTemperature !== null ? `${summary.avgTemperature}°C` : '--'}
-              </strong>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-semibold text-slate-400 uppercase tracking-wider text-[11px]">
+              Fleet Averages ({summary.reportingCount} reporting):
             </span>
-            <span>
-              Hum:{' '}
-              <strong className="text-blue-400">
-                {summary.avgHumidity !== null ? `${summary.avgHumidity}%` : '--'}
-              </strong>
-            </span>
-            <span>
-              Total Energy:{' '}
-              <strong className="text-amber-400">
-                {summary.totalEnergy !== null ? `${summary.totalEnergy} kWh` : '--'}
-              </strong>
-            </span>
-            <span>
-              Peak AQI:{' '}
-              <strong className="text-cyan-400">
-                {summary.maxAqi !== null ? `${summary.maxAqi}` : '--'}
-              </strong>
-            </span>
+            {(activePipelinesCount > 0 || liveExecutedNodesCount > 0) && (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono">
+                {activePipelinesCount} pipeline{activePipelinesCount === 1 ? '' : 's'} active
+                {liveExecutedNodesCount > 0 ? ` • ${liveExecutedNodesCount} nodes evaluated` : ''}
+              </span>
+            )}
           </div>
+          {summary.reportingCount > 0 && (
+            <div className="flex flex-wrap items-center gap-4 font-mono">
+              <span>
+                Temp:{' '}
+                <strong className="text-red-400">
+                  {summary.avgTemperature !== null ? `${summary.avgTemperature}°C` : '--'}
+                </strong>
+              </span>
+              <span>
+                Hum:{' '}
+                <strong className="text-blue-400">
+                  {summary.avgHumidity !== null ? `${summary.avgHumidity}%` : '--'}
+                </strong>
+              </span>
+              <span>
+                Total Energy:{' '}
+                <strong className="text-amber-400">
+                  {summary.totalEnergy !== null ? `${summary.totalEnergy} kWh` : '--'}
+                </strong>
+              </span>
+              <span>
+                Peak AQI:{' '}
+                <strong className="text-cyan-400">
+                  {summary.maxAqi !== null ? `${summary.maxAqi}` : '--'}
+                </strong>
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -572,7 +600,7 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
                 {selectedDeviceId !== 'all' && (
                   <button
                     type="button"
-                    onClick={() => setSelectedDeviceId('all')}
+                    onClick={() => updateSelectedDevice('all')}
                     className="nf-dashboard-btn"
                   >
                     All Devices

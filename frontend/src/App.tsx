@@ -5,6 +5,7 @@ import { AuthPage } from './pages/AuthPage';
 import { Sidebar, NavigationTab } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { ToastContainer } from './components/common/ToastContainer';
+import { ErrorMessage } from './components/common/ErrorMessage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { TelemetryPage } from './pages/TelemetryPage';
@@ -20,15 +21,38 @@ export const AppContent: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
   const [currentTab, setCurrentTab] = useState<NavigationTab>('dashboard');
   const [telemetryView, setTelemetryView] = useState<'dashboard' | 'studio'>('dashboard');
+  const [focusedTelemetryDeviceId, setFocusedTelemetryDeviceId] = useState<string>('all');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSimRunning, setIsSimRunning] = useState(true);
   const [alertStats, setAlertStats] = useState({ active_total: 0, critical: 0, warning: 0, info: 0 });
 
-  const { subscribeAlerts, graphStatuses, isConnected } = useWebSocket();
+  const {
+    subscribeAlerts,
+    graphStatuses,
+    isConnected,
+    connectionStatus,
+    lastError,
+    reconnect,
+  } = useWebSocket();
   const activePipelineCount = Object.values(graphStatuses).filter(
     (g) => g.status === 'active'
   ).length;
+
+  useEffect(() => {
+    const handleNavigateTelemetry = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{ deviceId?: string }>;
+      if (customEvt.detail?.deviceId) {
+        setFocusedTelemetryDeviceId(customEvt.detail.deviceId);
+      }
+      setTelemetryView('dashboard');
+      setCurrentTab('telemetry');
+    };
+    window.addEventListener('nexusflow:navigate-telemetry', handleNavigateTelemetry);
+    return () => {
+      window.removeEventListener('nexusflow:navigate-telemetry', handleNavigateTelemetry);
+    };
+  }, []);
 
   // Load simulator state and alert stats
   useEffect(() => {
@@ -140,7 +164,11 @@ export const AppContent: React.FC = () => {
               </div>
             </div>
             {telemetryView === 'dashboard' ? (
-              <TelemetryDashboard onNavigateToRules={() => setCurrentTab('rules')} />
+              <TelemetryDashboard
+                initialDeviceId={focusedTelemetryDeviceId}
+                onDeviceFilterChange={setFocusedTelemetryDeviceId}
+                onNavigateToRules={() => setCurrentTab('rules')}
+              />
             ) : (
               <TelemetryPage />
             )}
@@ -211,7 +239,18 @@ export const AppContent: React.FC = () => {
           onToggleSim={handleToggleSimulator}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-4">
+          {connectionStatus === 'error' && lastError && (
+            <ErrorMessage
+              compact
+              severity="error"
+              source="WebSocket Stream"
+              title="Real-time Stream Interrupted"
+              message={lastError}
+              onRetry={reconnect}
+              retryLabel="Reconnect"
+            />
+          )}
           {renderActiveTab()}
         </main>
       </div>

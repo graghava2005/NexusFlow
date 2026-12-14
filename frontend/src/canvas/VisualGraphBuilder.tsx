@@ -162,7 +162,13 @@ const INITIAL_EDGES: Edge[] = [
   { id: 'e3-5', source: 'thresh-1', target: 'alert-1' },
 ];
 
-export const VisualGraphBuilder: React.FC = () => {
+export interface VisualGraphBuilderProps {
+  onInspectDevice?: (deviceId: string) => void;
+}
+
+export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
+  onInspectDevice,
+}) => {
   const [nodes, setNodes] = useState<Node[]>(INITIAL_NODES);
   const [edges, setEdges] = useState<Edge[]>(INITIAL_EDGES);
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
@@ -552,6 +558,23 @@ export const VisualGraphBuilder: React.FC = () => {
     [edgeStates]
   );
 
+  const handleInspectSelectedDevice = useCallback(
+    (deviceId: string) => {
+      if (onInspectDevice) {
+        onInspectDevice(deviceId);
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent<{ deviceId: string }>('nexusflow:navigate-telemetry', {
+            detail: { deviceId },
+          })
+        );
+      }
+    },
+    [onInspectDevice]
+  );
+
   const activeErrorBanner: {
     title: string;
     message: string;
@@ -723,21 +746,22 @@ export const VisualGraphBuilder: React.FC = () => {
       {/* Real-time Error & Status Feedback */}
       {activeErrorBanner && (
         <div className="px-4 py-2 border-b border-slate-800 bg-slate-950/70">
-          <ErrorMessage
-            compact
-            collapsibleDetails
-            severity={activeErrorBanner.severity}
-            title={activeErrorBanner.title}
-            message={activeErrorBanner.message}
-            details={activeErrorBanner.details}
-            timestamp={activeErrorBanner.timestamp}
-            onRetry={activeErrorBanner.retryAction}
-            onDismiss={() => {
-              setActionError(null);
-              setValidationResult(null);
-              clearError();
-            }}
-          />
+            <ErrorMessage
+              compact
+              collapsibleDetails
+              severity={activeErrorBanner.severity}
+              source="Visual Flow Studio"
+              title={activeErrorBanner.title}
+              message={activeErrorBanner.message}
+              details={activeErrorBanner.details}
+              timestamp={activeErrorBanner.timestamp}
+              onRetry={activeErrorBanner.retryAction}
+              onDismiss={() => {
+                setActionError(null);
+                setValidationResult(null);
+                clearError();
+              }}
+            />
         </div>
       )}
 
@@ -903,9 +927,15 @@ export const VisualGraphBuilder: React.FC = () => {
                   </span>
                 )}
                 {selectedSourceReading && (
-                  <span className="text-emerald-300 font-mono">
-                    • {selectedSourceReading.device_id}: {selectedSourceReading.temperature.toFixed(1)}°C
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleInspectSelectedDevice(selectedSourceReading.device_id)}
+                    title="Inspect this sensor in Live Telemetry Dashboard"
+                    className="text-emerald-300 hover:text-emerald-200 font-mono underline decoration-emerald-500/50 underline-offset-2"
+                  >
+                    • Inspect {selectedSourceReading.device_id}:{' '}
+                    {selectedSourceReading.temperature.toFixed(1)}°C
+                  </button>
                 )}
               </Panel>
             </ReactFlow>

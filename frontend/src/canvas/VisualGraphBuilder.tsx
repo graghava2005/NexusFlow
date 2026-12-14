@@ -176,6 +176,7 @@ export const VisualGraphBuilder: React.FC = () => {
     warnings: string[];
   } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showEdgeLabels, setShowEdgeLabels] = useState<boolean>(true);
   const [actionError, setActionError] = useState<{
     title: string;
     message: string;
@@ -483,7 +484,7 @@ export const VisualGraphBuilder: React.FC = () => {
     });
   }, [nodes, nodeStates]);
 
-  // Apply execution-aware edge classes, directional markers, and animation dynamically
+  // Apply execution-aware edge classes, directional markers, labels, and animation dynamically
   const renderedEdges = useMemo<Edge[]>(() => {
     const markerColorMap: Record<string, string> = {
       active: '#06B6D4',
@@ -494,25 +495,43 @@ export const VisualGraphBuilder: React.FC = () => {
       idle: '#475569',
     };
 
+    const dynamicLabelMap: Record<string, string | undefined> = {
+      active: 'FLOWING',
+      completed: 'DONE',
+      alert: 'ALERT',
+      failed: 'ERROR',
+      filtered: 'FILTERED',
+      idle: undefined,
+    };
+
     return edges.map((edge) => {
       const state = edgeStates[edge.id];
       const edgeStatus = state?.status ?? 'idle';
       const isAnimated = state?.isAnimated ?? false;
       const markerColor = markerColorMap[edgeStatus] ?? '#475569';
+      const dynamicLabel = showEdgeLabels
+        ? (typeof edge.label === 'string' && edge.label.trim() !== ''
+            ? edge.label
+            : dynamicLabelMap[edgeStatus])
+        : edge.label;
+
       return {
         ...edge,
         animated: isAnimated,
+        label: dynamicLabel,
+        labelBgPadding: [6, 3] as [number, number],
+        labelBgBorderRadius: 6,
         className: `nf-exec-edge nf-exec-edge--${edgeStatus}`,
         ariaLabel: `Connection from ${edge.source} to ${edge.target} (${edgeStatus})`,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: markerColor,
-          width: 16,
-          height: 16,
+          width: edgeStatus === 'active' || edgeStatus === 'alert' ? 18 : 16,
+          height: edgeStatus === 'active' || edgeStatus === 'alert' ? 18 : 16,
         },
       };
     });
-  }, [edges, edgeStates]);
+  }, [edges, edgeStates, showEdgeLabels]);
 
   const { latestReadings } = useWebSocket();
 
@@ -824,6 +843,17 @@ export const VisualGraphBuilder: React.FC = () => {
                       • {formatDurationCompact(executionDurationMs)}
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setShowEdgeLabels((prev) => !prev)}
+                    className={`ml-auto px-1.5 py-0.5 rounded border text-[9px] font-semibold transition-colors ${
+                      showEdgeLabels
+                        ? 'bg-cyan-950/70 border-cyan-700/70 text-cyan-300'
+                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {showEdgeLabels ? 'Edge Labels: ON' : 'Edge Labels: OFF'}
+                  </button>
                 </div>
               </Panel>
               <Panel position="bottom-center" className="bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full border border-slate-700 text-[11px] text-slate-400 flex flex-wrap items-center gap-2">

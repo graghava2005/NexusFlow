@@ -1,4 +1,11 @@
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+  createContext,
+  useContext,
+} from 'react';
 import {
   ReactFlow,
   Background,
@@ -12,6 +19,8 @@ import {
   Node,
   NodeChange,
   EdgeChange,
+  NodeProps,
+  NodeTypes,
   BackgroundVariant,
   MarkerType,
   Panel,
@@ -32,12 +41,66 @@ import { NodePalette } from './NodePalette';
 import { NodeConfigInspector } from './NodeConfigInspector';
 import { api } from '../services/api';
 import { VisualGraphDefinition } from '../types';
+import { NodeExecutionState } from '../types/execution';
 import { useExecutionState } from '../hooks/useExecutionState';
 import { useWebSocket } from '../contexts/WebSocketContext';
 import { ConnectionStatus } from '../components/common/ConnectionStatus';
 import { ErrorMessage, ErrorSeverity } from '../components/common/ErrorMessage';
 import '../styles/ExecutionNodes.css';
 import '../styles/ExecutionEdges.css';
+
+const NodeExecutionContext = createContext<Record<string, NodeExecutionState>>({});
+
+function formatDurationCompact(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return '--';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function wrapWithExecutionOverlay(
+  Component: React.ComponentType<any>
+): React.ComponentType<NodeProps> {
+  const WrappedNode: React.FC<NodeProps> = (props) => {
+    const nodeStates = useContext(NodeExecutionContext);
+    const execState = nodeStates[props.id];
+    const status = execState?.status ?? 'pending';
+    const hasExecuted = Boolean(execState?.hasExecuted);
+    const durationText = hasExecuted
+      ? formatDurationCompact(execState?.lastDurationMs ?? execState?.executionTimeMs)
+      : null;
+
+    const tooltip = [
+      `Node: ${String((props.data as Record<string, unknown>)?.label || props.type || props.id)}`,
+      `Status: ${status.toUpperCase()}`,
+      hasExecuted ? `Duration: ${durationText}` : null,
+      execState?.executionCount ? `Runs: ${execState.executionCount}` : null,
+      execState?.timestamp
+        ? `Updated: ${new Date(execState.timestamp).toLocaleTimeString()}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    return (
+      <div className="nf-node-exec-shell" title={tooltip} data-exec-status={status}>
+        <span className="sr-only">
+          Node execution status: {status}
+          {durationText ? `, duration ${durationText}` : ''}
+        </span>
+        <Component {...props} />
+        {hasExecuted && (
+          <div className={`nf-node-exec-meta nf-node-exec-meta--${status}`}>
+            <span className="nf-node-exec-duration">{durationText}</span>
+            <span className="nf-node-exec-count">#{execState.executionCount}</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  WrappedNode.displayName = `WithExec(${Component.displayName || Component.name || 'Node'})`;
+  return WrappedNode;
+}
 
 const INITIAL_NODES: Node[] = [
   {
@@ -107,6 +170,7 @@ export const VisualGraphBuilder: React.FC = () => {
     pipelineStatus,
     nodeStates,
     edgeStates,
+    executionDurationMs,
     error: runtimeError,
     setCompiling,
     setRunning,
@@ -120,6 +184,19 @@ export const VisualGraphBuilder: React.FC = () => {
     nodes,
     edges,
   });
+
+  const wrappedNodeTypes = useMemo<NodeTypes>(() => {
+    const entries = Object.entries(customNodeTypes).map(([key, Comp]) => [
+      key,
+      wrapWithExecutionOverlay(Comp),
+    ]);
+    return Object.fromEntries(entries);
+  }, []);
+
+  const progressPercentage = useMemo(() => {
+    if (nodes.length === 0) return 0;
+    return Math.round((executionState.executedNodeIds.length / nodes.length) * 100);
+  }, [nodes.length, executionState.executedNodeIds.length]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => setNodes((nds) => applyNodeChanges(changes, nds)),
@@ -646,103 +723,123 @@ export const VisualGraphBuilder: React.FC = () => {
 
         {/* Center React Flow Canvas */}
         <div className="flex-1 h-full w-full relative">
-          <ReactFlow
-            nodes={renderedNodes}
-            edges={renderedEdges}
-            nodeTypes={customNodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={onNodeClick}
-            onPaneClick={onPaneClick}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
-            fitView
-            className="bg-[#0B1120]"
-          >
-            <Background color="#1E293B" gap={20} size={1.5} variant={BackgroundVariant.Dots} />
-            <Controls className="!bg-slate-900 !border-slate-700 !text-slate-100" />
-            <MiniMap
-              className="!bg-slate-950 !border-slate-800"
-              nodeColor={(n) => {
-                const execStatus = nodeStates[n.id]?.status;
-                if (execStatus === 'failed') return '#EF4444';
-                if (execStatus === 'alert') return '#F59E0B';
-                if (execStatus === 'running') return '#06B6D4';
-                if (execStatus === 'success') return '#22C55E';
-                if (n.type?.includes('Sensor') || n.type === 'dataSource') return '#06B6D4';
-                if (n.type?.includes('Alert') || n.type === 'webhook') return '#EF4444';
-                return '#6366F1';
-              }}
-            />
-            <Panel
-              position="top-left"
-              className="bg-slate-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-slate-700/80 text-[10px] text-slate-300 flex flex-wrap items-center gap-2.5"
+          <NodeExecutionContext.Provider value={nodeStates}>
+            <ReactFlow
+              nodes={renderedNodes}
+              edges={renderedEdges}
+              nodeTypes={wrappedNodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeClick={onNodeClick}
+              onPaneClick={onPaneClick}
+              onDragOver={onDragOver}
+              onDrop={onDrop}
+              fitView
+              className="bg-[#0B1120]"
             >
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                Running: <strong className="font-mono">{executionState.activeNodeIds.length}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                Success: <strong className="font-mono">{executionState.completedNodeIds.length}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                Alert: <strong className="font-mono">{executionState.alertNodeIds.length}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-rose-400" />
-                Failed: <strong className="font-mono">{executionState.failedNodeIds.length}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1 text-slate-400">
-                <span className="w-2 h-2 rounded-full bg-slate-500" />
-                Pending:{' '}
-                <strong className="font-mono">
-                  {Math.max(0, nodes.length - executionState.executedNodeIds.length)}
-                </strong>
-              </span>
-            </Panel>
-            <Panel position="bottom-center" className="bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full border border-slate-700 text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  pipelineStatus === 'running'
-                    ? 'bg-emerald-400 animate-pulse-dot'
-                    : pipelineStatus === 'failed'
-                    ? 'bg-rose-400'
-                    : 'bg-cyan-400'
-                }`}
+              <Background color="#1E293B" gap={20} size={1.5} variant={BackgroundVariant.Dots} />
+              <Controls className="!bg-slate-900 !border-slate-700 !text-slate-100" />
+              <MiniMap
+                className="!bg-slate-950 !border-slate-800"
+                nodeColor={(n) => {
+                  const execStatus = nodeStates[n.id]?.status;
+                  if (execStatus === 'failed') return '#EF4444';
+                  if (execStatus === 'alert') return '#F59E0B';
+                  if (execStatus === 'running') return '#06B6D4';
+                  if (execStatus === 'success') return '#22C55E';
+                  if (n.type?.includes('Sensor') || n.type === 'dataSource') return '#06B6D4';
+                  if (n.type?.includes('Alert') || n.type === 'webhook') return '#EF4444';
+                  return '#6366F1';
+                }}
               />
-              <span>
-                Reactive Stream Graph Engine • {nodes.length} Nodes • {edges.length} Edges
-              </span>
-              {activeEdgeCount > 0 && (
-                <span className="text-cyan-300 font-mono">
-                  • {activeEdgeCount} flowing
+              <Panel
+                position="top-left"
+                className="bg-slate-900/90 backdrop-blur-md px-3 py-2 rounded-xl border border-slate-700/80 text-[10px] text-slate-300 flex flex-col gap-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                    Running: <strong className="font-mono">{executionState.activeNodeIds.length}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    Success: <strong className="font-mono">{executionState.completedNodeIds.length}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    Alert: <strong className="font-mono">{executionState.alertNodeIds.length}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-rose-400" />
+                    Failed: <strong className="font-mono">{executionState.failedNodeIds.length}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-slate-400">
+                    <span className="w-2 h-2 rounded-full bg-slate-500" />
+                    Pending:{' '}
+                    <strong className="font-mono">
+                      {Math.max(0, nodes.length - executionState.executedNodeIds.length)}
+                    </strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                  <div className="flex-1 h-1.5 rounded-full bg-slate-800 overflow-hidden min-w-[90px]">
+                    <div
+                      className="h-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-300"
+                      style={{ width: `${progressPercentage}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-slate-300">
+                    {progressPercentage}% ({executionState.executedNodeIds.length}/{nodes.length})
+                  </span>
+                  {executionDurationMs !== null && (
+                    <span className="font-mono text-cyan-300">
+                      • {formatDurationCompact(executionDurationMs)}
+                    </span>
+                  )}
+                </div>
+              </Panel>
+              <Panel position="bottom-center" className="bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full border border-slate-700 text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    pipelineStatus === 'running'
+                      ? 'bg-emerald-400 animate-pulse-dot'
+                      : pipelineStatus === 'failed'
+                      ? 'bg-rose-400'
+                      : 'bg-cyan-400'
+                  }`}
+                />
+                <span>
+                  Reactive Stream Graph Engine • {nodes.length} Nodes • {edges.length} Edges
                 </span>
-              )}
-              {executionState.activeNodeIds.length > 0 && (
-                <span className="text-cyan-400 font-mono">
-                  • {executionState.activeNodeIds.length} active
-                </span>
-              )}
-              {executionState.alertNodeIds.length > 0 && (
-                <span className="text-amber-400 font-mono">
-                  • {executionState.alertNodeIds.length} alert
-                </span>
-              )}
-              {executionState.failedNodeIds.length > 0 && (
-                <span className="text-rose-400 font-mono">
-                  • {executionState.failedNodeIds.length} failed
-                </span>
-              )}
-              {selectedSourceReading && (
-                <span className="text-emerald-300 font-mono">
-                  • {selectedSourceReading.device_id}: {selectedSourceReading.temperature.toFixed(1)}°C
-                </span>
-              )}
-            </Panel>
-          </ReactFlow>
+                {activeEdgeCount > 0 && (
+                  <span className="text-cyan-300 font-mono">
+                    • {activeEdgeCount} flowing
+                  </span>
+                )}
+                {executionState.activeNodeIds.length > 0 && (
+                  <span className="text-cyan-400 font-mono">
+                    • {executionState.activeNodeIds.length} active
+                  </span>
+                )}
+                {executionState.alertNodeIds.length > 0 && (
+                  <span className="text-amber-400 font-mono">
+                    • {executionState.alertNodeIds.length} alert
+                  </span>
+                )}
+                {executionState.failedNodeIds.length > 0 && (
+                  <span className="text-rose-400 font-mono">
+                    • {executionState.failedNodeIds.length} failed
+                  </span>
+                )}
+                {selectedSourceReading && (
+                  <span className="text-emerald-300 font-mono">
+                    • {selectedSourceReading.device_id}: {selectedSourceReading.temperature.toFixed(1)}°C
+                  </span>
+                )}
+              </Panel>
+            </ReactFlow>
+          </NodeExecutionContext.Provider>
         </div>
 
         {/* Right Configuration Drawer */}

@@ -36,6 +36,8 @@ export interface ErrorMessageProps {
   showCopyDiagnostics?: boolean;
   collapsibleDetails?: boolean;
   defaultExpanded?: boolean;
+  autoFocus?: boolean;
+  suppressRepeatedDismissed?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -88,12 +90,16 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
   showCopyDiagnostics = true,
   collapsibleDetails = false,
   defaultExpanded = true,
+  autoFocus = false,
+  suppressRepeatedDismissed = true,
   compact = false,
   className = '',
 }) => {
   const [detailsExpanded, setDetailsExpanded] = useState<boolean>(defaultExpanded);
   const [copied, setCopied] = useState<boolean>(false);
+  const [dismissedSignature, setDismissedSignature] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bannerRef = useRef<HTMLDivElement | null>(null);
 
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -110,23 +116,46 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
 
   const cleanMessage = message ? String(message).trim() : '';
   const detailItems = dedupeErrorEntries(details, cleanMessage);
+  const resolvedSeverity: ErrorSeverity = severity ?? variant ?? 'error';
+  const resolvedTitle = title || DEFAULT_TITLES[resolvedSeverity];
+  const signature = `${resolvedSeverity}:${resolvedTitle}:${cleanMessage}`;
+
+  useEffect(() => {
+    if (
+      autoFocus &&
+      bannerRef.current &&
+      (resolvedSeverity === 'critical' || resolvedSeverity === 'error') &&
+      (cleanMessage || detailItems.length > 0)
+    ) {
+      bannerRef.current.focus({ preventScroll: true });
+    }
+  }, [autoFocus, signature, resolvedSeverity, cleanMessage, detailItems.length]);
 
   if (!cleanMessage && detailItems.length === 0 && !title) {
     return null;
   }
 
-  const resolvedSeverity: ErrorSeverity = severity ?? variant ?? 'error';
-  const resolvedTitle = title || DEFAULT_TITLES[resolvedSeverity];
+  if (suppressRepeatedDismissed && dismissedSignature === signature) {
+    return null;
+  }
+
   const shouldCollapse = collapsibleDetails && detailItems.length > 0;
   const extraActions: ErrorRecoveryAction[] = [
     ...(secondaryAction ? [secondaryAction] : []),
     ...(actions ?? []),
   ];
 
+  const handleDismiss = () => {
+    if (suppressRepeatedDismissed) {
+      setDismissedSignature(signature);
+    }
+    onDismiss?.();
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && onDismiss) {
       event.stopPropagation();
-      onDismiss();
+      handleDismiss();
     }
   };
 
@@ -173,6 +202,8 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
 
   return (
     <div
+      ref={bannerRef}
+      tabIndex={autoFocus ? -1 : undefined}
       role={resolvedSeverity === 'info' ? 'status' : 'alert'}
       aria-live={
         resolvedSeverity === 'critical' || resolvedSeverity === 'error'
@@ -186,6 +217,12 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
         compact ? 'nf-error-banner--compact' : ''
       } ${className}`.trim()}
     >
+      <span className="sr-only">
+        {resolvedSeverity} notification: {resolvedTitle}.
+      </span>
+      <span className="sr-only" aria-live="polite">
+        {copied ? 'Error diagnostics copied to clipboard.' : ''}
+      </span>
       <div className="nf-error-header">
         <div className="nf-error-main">
           {renderIcon()}
@@ -292,7 +329,7 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
             {onDismiss && (
               <button
                 type="button"
-                onClick={onDismiss}
+                onClick={handleDismiss}
                 className="nf-error-dismiss"
                 aria-label="Dismiss error message"
               >

@@ -268,14 +268,24 @@
   background-color: rgba(255, 255, 255, 0.08);
 }
 
+.nf-error-banner:focus-visible,
 .nf-error-btn:focus-visible,
 .nf-error-toggle:focus-visible,
+.nf-error-copy-btn:focus-visible,
 .nf-error-dismiss:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
 }
 
+.nf-error-btn:active {
+  transform: translateY(1px);
+}
+
 @media (max-width: 640px) {
+  .nf-error-banner {
+    padding: 0.75rem 0.875rem;
+  }
+
   .nf-error-header {
     flex-direction: column;
   }
@@ -287,13 +297,14 @@
 
   .nf-error-btn,
   .nf-error-dismiss {
-    min-height: 2rem;
+    min-height: 2.125rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .nf-error-btn,
   .nf-error-dismiss {
-    transition: none;
+    transition: none !important;
+    transform: none !important;
   }
 }

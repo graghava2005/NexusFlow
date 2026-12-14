@@ -74,8 +74,36 @@
   transition: border-color 0.15s ease;
 }
 
-.nf-dashboard-select:focus {
+.nf-dashboard-select:focus,
+.nf-dashboard-select:focus-visible,
+.nf-dashboard-btn:focus-visible,
+.nf-device-card:focus-visible {
+  outline: 2px solid #06b6d4;
+  outline-offset: 2px;
   border-color: #06b6d4;
+}
+
+@media (max-width: 640px) {
+  .nf-dashboard-header {
+    padding: 1rem;
+  }
+
+  .nf-dashboard-controls {
+    width: 100%;
+  }
+
+  .nf-dashboard-select {
+    flex: 1 1 100%;
+    min-height: 2.25rem;
+  }
+
+  .nf-dashboard-btn {
+    min-height: 2.25rem;
+  }
+
+  .nf-stream-panel {
+    padding: 1rem;
+  }
 }
 
 .nf-dashboard-btn {

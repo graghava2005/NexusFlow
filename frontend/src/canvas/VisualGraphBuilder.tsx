@@ -472,7 +472,7 @@ export const VisualGraphBuilder: React.FC = () => {
       : 'bg-slate-800 text-slate-400 border-slate-700';
 
   return (
-    <div className="flex flex-col h-[calc(100vh-120px)] w-full rounded-2xl border border-slate-800 bg-nexus-bg overflow-hidden shadow-2xl">
+    <div className="flex flex-col min-h-[540px] h-[calc(100vh-140px)] w-full rounded-2xl border border-slate-800 bg-nexus-bg overflow-hidden shadow-2xl">
       {/* Top Professional Toolbar */}
       <div className="bg-nexus-card/95 backdrop-blur-md border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 select-none">
         <div className="flex items-center gap-3 min-w-0">
@@ -513,7 +513,7 @@ export const VisualGraphBuilder: React.FC = () => {
           <select
             aria-label="Load pipeline preset"
             onChange={(e) => handleLoadPreset(e.target.value as 'turbine' | 'humidity' | 'energy')}
-            className="bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-500"
+            className="bg-slate-900 border border-slate-700 text-slate-300 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-500 max-w-full sm:max-w-[230px]"
             defaultValue="turbine"
           >
             <option value="turbine">Preset: Turbine Overheat Moving Avg</option>

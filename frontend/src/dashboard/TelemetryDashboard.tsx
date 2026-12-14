@@ -379,9 +379,20 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
           <p className="text-xs text-slate-400 max-w-md">
             {isConnected
               ? 'WebSocket connected to NexusFlow Hub. Waiting for devices or the IoT simulator to emit telemetry.'
-              : error ||
-                'Unable to reach live telemetry stream. Ensure the NexusFlow backend server is running and reconnect.'}
+              : 'Unable to reach live telemetry stream. Ensure the NexusFlow backend server is running and reconnect.'}
           </p>
+          {(error || (!isConnected && lastError)) && (
+            <div className="w-full max-w-lg text-left">
+              <ErrorMessage
+                compact
+                severity={isConnected ? 'warning' : 'error'}
+                title={isConnected ? 'Telemetry Fetch Warning' : 'WebSocket Connection Error'}
+                message={!isConnected && lastError ? lastError : error}
+                onRetry={!isConnected ? reconnect : () => void refresh()}
+                retryLabel={!isConnected ? 'Reconnect' : 'Retry Fetch'}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
             {connectionStatus !== 'connected' && (
               <button
@@ -410,7 +421,18 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
                 <Activity className="w-4 h-4 text-cyan-400" aria-hidden="true" />
                 Live Sensor Metrics
               </h2>
-              <span className="nf-section-meta">{activeDeviceLabel}</span>
+              <div className="flex items-center gap-2">
+                <span className="nf-section-meta">{activeDeviceLabel}</span>
+                {selectedDeviceId !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDeviceId('all')}
+                    className="nf-dashboard-btn"
+                  >
+                    All Devices
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="nf-metrics-grid">

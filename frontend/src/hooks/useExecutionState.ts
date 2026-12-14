@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { NodeExecutionEvent } from '../types';
 import {
   BackendNodeExecutionStatus,
+  canTransitionPipelineStatus,
   EdgeExecutionState,
   EdgeExecutionStatus,
   NodeExecutionState,
@@ -29,7 +30,6 @@ function mapBackendNodeStatus(
     case 'filtered':
       return 'filtered';
     case 'active':
-      return isRecent ? 'running' : 'success';
     case 'success':
       return isRecent ? 'running' : 'success';
     default:
@@ -54,11 +54,12 @@ export interface UseExecutionStateResult {
   isConnected: boolean;
   getNodeStatus: (nodeId: string) => NodeExecutionStatus;
   getEdgeState: (edgeId: string) => EdgeExecutionState | undefined;
-  setCompiling: () => void;
-  setRunning: () => void;
-  setPaused: () => void;
-  setStopped: () => void;
-  setCompleted: () => void;
+  transitionStatus: (nextStatus: PipelineExecutionStatus) => boolean;
+  setCompiling: () => boolean;
+  setRunning: () => boolean;
+  setPaused: () => boolean;
+  setStopped: () => boolean;
+  setCompleted: () => boolean;
   setFailed: (title: string, message: string, details?: string[]) => void;
   clearError: () => void;
   resetExecution: () => void;
@@ -66,7 +67,7 @@ export interface UseExecutionStateResult {
 
 /**
  * Tracks real-time pipeline and node execution state via WebSocketContext
- * and backend active pipeline telemetry. Does not create a separate WebSocket.
+ * and backend active pipeline telemetry with guarded lifecycle transitions.
  */
 export function useExecutionState({
   graphId,
@@ -90,47 +91,93 @@ export function useExecutionState({
   const [processedCount, setProcessedCount] = useState<number>(0);
   const [matchedCount, setMatchedCount] = useState<number>(0);
   const [errorCount, setErrorCount] = useState<number>(0);
+  const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [completedAt, setCompletedAt] = useState<string | null>(null);
+  const [lastTransitionAt, setLastTransitionAt] = useState<string | null>(null);
   const [lastExecutedAt, setLastExecutedAt] = useState<string | null>(null);
   const [error, setError] = useState<PipelineExecutionError | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   const decayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef<boolean>(true);
+  const statusRef = useRef<PipelineExecutionStatus>(pipelineStatus);
+  statusRef.current = pipelineStatus;
 
-  const scheduleDecayTick = useCallback(() => {
+  const clearDecayTimer = useCallback(() => {
     if (decayTimerRef.current !== null) {
       clearTimeout(decayTimerRef.current);
+      decayTimerRef.current = null;
     }
+  }, []);
+
+  const scheduleDecayTick = useCallback(() => {
+    clearDecayTimer();
     decayTimerRef.current = setTimeout(() => {
       decayTimerRef.current = null;
-      setNowTick(Date.now());
+      if (isMountedRef.current) {
+        setNowTick(Date.now());
+      }
     }, recentWindowMs + 100);
-  }, [recentWindowMs]);
+  }, [clearDecayTimer, recentWindowMs]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      if (decayTimerRef.current !== null) {
-        clearTimeout(decayTimerRef.current);
-        decayTimerRef.current = null;
-      }
+      isMountedRef.current = false;
+      clearDecayTimer();
     };
-  }, []);
+  }, [clearDecayTimer]);
+
+  const transitionStatus = useCallback(
+    (nextStatus: PipelineExecutionStatus): boolean => {
+      const current = statusRef.current;
+      if (!canTransitionPipelineStatus(current, nextStatus)) {
+        return false;
+      }
+      const nowIso = new Date().toISOString();
+      statusRef.current = nextStatus;
+      setPipelineStatus(nextStatus);
+      setLastTransitionAt(nowIso);
+
+      if (nextStatus === 'running') {
+        setStartedAt((prev) => prev ?? nowIso);
+        setCompletedAt(null);
+        setError(null);
+      } else if (nextStatus === 'completed' || nextStatus === 'stopped') {
+        setCompletedAt(nowIso);
+        clearDecayTimer();
+      } else if (nextStatus === 'idle') {
+        setStartedAt(null);
+        setCompletedAt(null);
+        clearDecayTimer();
+      }
+
+      return true;
+    },
+    [clearDecayTimer]
+  );
 
   // Reset local execution cache when switching graphs and sync with backend state
   useEffect(() => {
     let active = true;
+    clearDecayTimer();
     setGraphNodeEvents({});
     setError(null);
+    setStartedAt(null);
+    setCompletedAt(null);
 
     const existingGraphStatus = graphStatuses[graphId];
     if (existingGraphStatus) {
-      setPipelineStatus(
+      const mapped: PipelineExecutionStatus =
         existingGraphStatus.status === 'active'
           ? 'running'
           : existingGraphStatus.status === 'paused'
           ? 'paused'
-          : 'stopped'
-      );
+          : 'stopped';
+      statusRef.current = mapped;
+      setPipelineStatus(mapped);
     } else {
+      statusRef.current = 'idle';
       setPipelineStatus('idle');
     }
 
@@ -148,16 +195,17 @@ export function useExecutionState({
     api
       .getActivePipelines()
       .then((pipelines) => {
-        if (!active || !Array.isArray(pipelines)) return;
+        if (!active || !isMountedRef.current || !Array.isArray(pipelines)) return;
         const match = pipelines.find((p) => p.graphId === graphId);
         if (match) {
-          setPipelineStatus(
+          const syncedStatus: PipelineExecutionStatus =
             match.status === 'active'
               ? 'running'
               : match.status === 'paused'
               ? 'paused'
-              : 'stopped'
-          );
+              : 'stopped';
+          statusRef.current = syncedStatus;
+          setPipelineStatus(syncedStatus);
           setProcessedCount(match.stats?.processedCount ?? 0);
           setMatchedCount(match.stats?.matchedCount ?? 0);
           setErrorCount(match.stats?.errorCount ?? 0);
@@ -176,12 +224,12 @@ export function useExecutionState({
     return () => {
       active = false;
     };
-  }, [graphId]);
+  }, [graphId, clearDecayTimer]);
 
-  // Subscribe to live node:execution events for this graph
+  // Subscribe to live node:execution and graph:status events for this graph
   useEffect(() => {
     const unsubNode = subscribeNodeExecution((evt) => {
-      if (evt.graphId !== graphId) return;
+      if (evt.graphId !== graphId || !isMountedRef.current) return;
 
       const eventTs = Date.now();
       setNowTick(eventTs);
@@ -204,19 +252,20 @@ export function useExecutionState({
         });
       }
 
-      setPipelineStatus((prev) => (prev === 'idle' || prev === 'compiling' ? 'running' : prev));
+      if (statusRef.current === 'idle' || statusRef.current === 'compiling') {
+        transitionStatus('running');
+      }
       scheduleDecayTick();
     });
 
     const unsubGraph = subscribeGraphStatus((evt) => {
-      if (evt.graphId !== graphId) return;
+      if (evt.graphId !== graphId || !isMountedRef.current) return;
       if (evt.status === 'active') {
-        setPipelineStatus('running');
-        setError(null);
+        transitionStatus('running');
       } else if (evt.status === 'paused') {
-        setPipelineStatus('paused');
+        transitionStatus('paused');
       } else if (evt.status === 'stopped') {
-        setPipelineStatus('stopped');
+        transitionStatus('stopped');
       }
     });
 
@@ -224,7 +273,7 @@ export function useExecutionState({
       unsubNode();
       unsubGraph();
     };
-  }, [graphId, subscribeNodeExecution, subscribeGraphStatus, scheduleDecayTick]);
+  }, [graphId, subscribeNodeExecution, subscribeGraphStatus, scheduleDecayTick, transitionStatus]);
 
   // Build normalized per-node execution map
   const nodeStates = useMemo<Record<string, NodeExecutionState>>(() => {
@@ -243,6 +292,7 @@ export function useExecutionState({
           executionTimeMs: 0,
           timestamp: null,
           isRecent: false,
+          hasExecuted: false,
         };
         continue;
       }
@@ -267,6 +317,7 @@ export function useExecutionState({
         executionTimeMs: evt.executionTimeMs,
         timestamp: evt.timestamp,
         isRecent,
+        hasExecuted: true,
         errorMessage: evt.status === 'error' ? 'Node reported an execution error' : undefined,
       };
     }
@@ -278,6 +329,7 @@ export function useExecutionState({
   const edgeStates = useMemo<Record<string, EdgeExecutionState>>(() => {
     const map: Record<string, EdgeExecutionState> = {};
     const isPipelineRunning = pipelineStatus === 'running';
+    const isPipelineCompleted = pipelineStatus === 'completed';
 
     for (const edge of edges) {
       const sourceState = nodeStates[edge.source];
@@ -285,29 +337,27 @@ export function useExecutionState({
 
       let status: EdgeExecutionStatus = 'idle';
       let isAnimated = false;
-      let lastTriggeredAt: string | null = sourceState?.timestamp ?? targetState?.timestamp ?? null;
+      const hasTraversed = Boolean(sourceState?.hasExecuted && targetState?.hasExecuted);
+      const lastTriggeredAt: string | null =
+        targetState?.timestamp ?? sourceState?.timestamp ?? null;
 
       if (sourceState?.status === 'failed' || targetState?.status === 'failed') {
         status = 'failed';
-      } else if (isPipelineRunning) {
+      } else if (isPipelineRunning || isPipelineCompleted) {
         if (sourceState?.status === 'filtered') {
           status = 'filtered';
         } else if (
+          isPipelineRunning &&
           (sourceState?.status === 'alert' || targetState?.status === 'alert') &&
           (sourceState?.isRecent || targetState?.isRecent)
         ) {
           status = 'alert';
           isAnimated = true;
-        } else if (sourceState?.isRecent || targetState?.isRecent) {
+        } else if (isPipelineRunning && (sourceState?.isRecent || targetState?.isRecent)) {
           status = 'active';
           isAnimated = true;
-        } else if (
-          sourceState?.status === 'success' &&
-          targetState &&
-          targetState.status !== 'pending' &&
-          targetState.status !== 'filtered'
-        ) {
-          status = 'active';
+        } else if (hasTraversed) {
+          status = 'completed';
           isAnimated = false;
         }
       }
@@ -318,6 +368,7 @@ export function useExecutionState({
         target: edge.target,
         status,
         isAnimated,
+        hasTraversed,
         lastTriggeredAt,
       };
     }
@@ -328,10 +379,12 @@ export function useExecutionState({
   const executionState = useMemo<PipelineExecutionState>(() => {
     const activeNodeIds: string[] = [];
     const completedNodeIds: string[] = [];
+    const executedNodeIds: string[] = [];
     const alertNodeIds: string[] = [];
     const failedNodeIds: string[] = [];
 
     for (const state of Object.values(nodeStates)) {
+      if (state.hasExecuted) executedNodeIds.push(state.nodeId);
       if (state.status === 'running') activeNodeIds.push(state.nodeId);
       if (state.status === 'success' || state.status === 'filtered') {
         completedNodeIds.push(state.nodeId);
@@ -347,11 +400,15 @@ export function useExecutionState({
       edgeStates,
       activeNodeIds,
       completedNodeIds,
+      executedNodeIds,
       alertNodeIds,
       failedNodeIds,
       processedCount,
       matchedCount,
       errorCount,
+      startedAt,
+      completedAt,
+      lastTransitionAt,
       lastExecutedAt,
       error,
     };
@@ -363,6 +420,9 @@ export function useExecutionState({
     processedCount,
     matchedCount,
     errorCount,
+    startedAt,
+    completedAt,
+    lastTransitionAt,
     lastExecutedAt,
     error,
   ]);
@@ -377,52 +437,42 @@ export function useExecutionState({
     [edgeStates]
   );
 
-  const setCompiling = useCallback(() => {
-    setError(null);
-    setPipelineStatus('compiling');
-  }, []);
+  const setCompiling = useCallback(() => transitionStatus('compiling'), [transitionStatus]);
+  const setRunning = useCallback(() => transitionStatus('running'), [transitionStatus]);
+  const setPaused = useCallback(() => transitionStatus('paused'), [transitionStatus]);
+  const setStopped = useCallback(() => transitionStatus('stopped'), [transitionStatus]);
+  const setCompleted = useCallback(() => transitionStatus('completed'), [transitionStatus]);
 
-  const setRunning = useCallback(() => {
-    setError(null);
-    setPipelineStatus('running');
-  }, []);
-
-  const setPaused = useCallback(() => {
-    setPipelineStatus('paused');
-  }, []);
-
-  const setStopped = useCallback(() => {
-    setPipelineStatus('stopped');
-  }, []);
-
-  const setCompleted = useCallback(() => {
-    setPipelineStatus('completed');
-  }, []);
-
-  const setFailed = useCallback((title: string, message: string, details?: string[]) => {
-    setPipelineStatus('failed');
-    setError({
-      title,
-      message,
-      details,
-      timestamp: new Date().toISOString(),
-    });
-  }, []);
+  const setFailed = useCallback(
+    (title: string, message: string, details?: string[]) => {
+      transitionStatus('failed');
+      setError({
+        title,
+        message,
+        details,
+        timestamp: new Date().toISOString(),
+      });
+    },
+    [transitionStatus]
+  );
 
   const clearError = useCallback(() => {
     setError(null);
-    setPipelineStatus((prev) => (prev === 'failed' ? 'idle' : prev));
-  }, []);
+    if (statusRef.current === 'failed') {
+      transitionStatus('idle');
+    }
+  }, [transitionStatus]);
 
   const resetExecution = useCallback(() => {
+    clearDecayTimer();
     setGraphNodeEvents({});
     setProcessedCount(0);
     setMatchedCount(0);
     setErrorCount(0);
     setLastExecutedAt(null);
     setError(null);
-    setPipelineStatus('idle');
-  }, []);
+    transitionStatus('idle');
+  }, [clearDecayTimer, transitionStatus]);
 
   return {
     executionState,
@@ -433,6 +483,7 @@ export function useExecutionState({
     isConnected,
     getNodeStatus,
     getEdgeState,
+    transitionStatus,
     setCompiling,
     setRunning,
     setPaused,

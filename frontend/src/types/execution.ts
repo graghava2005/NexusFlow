@@ -35,9 +35,33 @@ export type PipelineExecutionStatus =
 export type EdgeExecutionStatus =
   | 'idle'
   | 'active'
+  | 'completed'
   | 'alert'
   | 'filtered'
   | 'failed';
+
+/**
+ * Allowed pipeline lifecycle state transitions to prevent invalid jumps.
+ */
+export const PIPELINE_VALID_TRANSITIONS: Record<
+  PipelineExecutionStatus,
+  readonly PipelineExecutionStatus[]
+> = {
+  idle: ['idle', 'compiling', 'running', 'failed', 'stopped'],
+  compiling: ['compiling', 'running', 'failed', 'stopped', 'idle'],
+  running: ['running', 'paused', 'completed', 'failed', 'stopped'],
+  paused: ['paused', 'running', 'stopped', 'failed', 'idle'],
+  completed: ['completed', 'compiling', 'running', 'stopped', 'idle'],
+  failed: ['failed', 'compiling', 'running', 'stopped', 'idle'],
+  stopped: ['stopped', 'compiling', 'running', 'idle', 'failed'],
+};
+
+export function canTransitionPipelineStatus(
+  from: PipelineExecutionStatus,
+  to: PipelineExecutionStatus
+): boolean {
+  return PIPELINE_VALID_TRANSITIONS[from].includes(to);
+}
 
 /**
  * Backend WebSocket payload for 'graph:activated' and 'graph:status'.
@@ -77,6 +101,7 @@ export interface NodeExecutionState {
   executionTimeMs: number;
   timestamp: string | null;
   isRecent: boolean;
+  hasExecuted: boolean;
   errorMessage?: string;
 }
 
@@ -89,6 +114,7 @@ export interface EdgeExecutionState {
   target: string;
   status: EdgeExecutionStatus;
   isAnimated: boolean;
+  hasTraversed: boolean;
   lastTriggeredAt: string | null;
 }
 
@@ -113,11 +139,15 @@ export interface PipelineExecutionState {
   edgeStates: Record<string, EdgeExecutionState>;
   activeNodeIds: string[];
   completedNodeIds: string[];
+  executedNodeIds: string[];
   alertNodeIds: string[];
   failedNodeIds: string[];
   processedCount: number;
   matchedCount: number;
   errorCount: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  lastTransitionAt: string | null;
   lastExecutedAt: string | null;
   error: PipelineExecutionError | null;
 }

@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -7,6 +7,8 @@ import {
   X,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Check,
 } from 'lucide-react';
 import '../../styles/ErrorMessage.css';
 
@@ -24,20 +26,23 @@ export interface ErrorMessageProps {
   variant?: ErrorSeverity;
   severity?: ErrorSeverity;
   errorCode?: string;
+  source?: string;
   timestamp?: string;
   onRetry?: () => void;
   retryLabel?: string;
   secondaryAction?: ErrorRecoveryAction;
+  actions?: ErrorRecoveryAction[];
   onDismiss?: () => void;
+  showCopyDiagnostics?: boolean;
   collapsibleDetails?: boolean;
   defaultExpanded?: boolean;
   compact?: boolean;
   className?: string;
 }
 
-function normalizeDetails(
+export function dedupeErrorEntries(
   details: string | string[] | null | undefined,
-  primaryMessage: string
+  primaryMessage = ''
 ): string[] {
   if (!details) return [];
   const rawList = Array.isArray(details)
@@ -46,7 +51,6 @@ function normalizeDetails(
     ? [String(details).trim()]
     : [];
 
-  // Deduplicate identical entries and avoid echoing the primary message verbatim
   const seen = new Set<string>();
   const unique: string[] = [];
   for (const entry of rawList) {
@@ -74,24 +78,38 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
   variant,
   severity,
   errorCode,
+  source,
   timestamp,
   onRetry,
   retryLabel = 'Retry',
   secondaryAction,
+  actions,
   onDismiss,
+  showCopyDiagnostics = true,
   collapsibleDetails = false,
   defaultExpanded = true,
   compact = false,
   className = '',
 }) => {
   const [detailsExpanded, setDetailsExpanded] = useState<boolean>(defaultExpanded);
+  const [copied, setCopied] = useState<boolean>(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const baseId = useId();
   const titleId = `${baseId}-title`;
   const messageId = `${baseId}-msg`;
   const detailsId = `${baseId}-details`;
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const cleanMessage = message ? String(message).trim() : '';
-  const detailItems = normalizeDetails(details, cleanMessage);
+  const detailItems = dedupeErrorEntries(details, cleanMessage);
 
   if (!cleanMessage && detailItems.length === 0 && !title) {
     return null;
@@ -100,11 +118,43 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
   const resolvedSeverity: ErrorSeverity = severity ?? variant ?? 'error';
   const resolvedTitle = title || DEFAULT_TITLES[resolvedSeverity];
   const shouldCollapse = collapsibleDetails && detailItems.length > 0;
+  const extraActions: ErrorRecoveryAction[] = [
+    ...(secondaryAction ? [secondaryAction] : []),
+    ...(actions ?? []),
+  ];
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape' && onDismiss) {
       event.stopPropagation();
       onDismiss();
+    }
+  };
+
+  const handleCopyDiagnostics = async () => {
+    const report = [
+      `[${resolvedSeverity.toUpperCase()}] ${resolvedTitle}`,
+      errorCode ? `Code: ${errorCode}` : null,
+      source ? `Source: ${source}` : null,
+      timestamp ? `Timestamp: ${timestamp}` : null,
+      cleanMessage ? `Message: ${cleanMessage}` : null,
+      detailItems.length > 0 ? `Details:\n- ${detailItems.join('\n- ')}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(report);
+        setCopied(true);
+        if (copyTimerRef.current !== null) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          setCopied(false);
+        }, 2000);
+      }
+    } catch {
+      // Clipboard API unavailable in non-secure context; ignore gracefully.
     }
   };
 
@@ -142,10 +192,14 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
 
           <div className="nf-error-content">
             <div className="nf-error-title-row">
+              <span className={`nf-error-severity nf-error-severity--${resolvedSeverity}`}>
+                {resolvedSeverity}
+              </span>
               <h4 id={titleId} className="nf-error-title">
                 {resolvedTitle}
               </h4>
               {errorCode && <span className="nf-error-code">{errorCode}</span>}
+              {source && <span className="nf-error-source">{source}</span>}
               {timestamp && (
                 <span className="nf-error-time">
                   {new Date(timestamp).toLocaleTimeString()}
@@ -159,27 +213,49 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
               </p>
             )}
 
-            {shouldCollapse && (
-              <button
-                type="button"
-                aria-expanded={detailsExpanded}
-                aria-controls={detailsId}
-                onClick={() => setDetailsExpanded((prev) => !prev)}
-                className="nf-error-toggle"
-              >
-                {detailsExpanded ? (
-                  <>
-                    <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Hide technical details ({detailItems.length})</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Show technical details ({detailItems.length})</span>
-                  </>
-                )}
-              </button>
-            )}
+            <div className="nf-error-meta-actions">
+              {shouldCollapse && (
+                <button
+                  type="button"
+                  aria-expanded={detailsExpanded}
+                  aria-controls={detailsId}
+                  onClick={() => setDetailsExpanded((prev) => !prev)}
+                  className="nf-error-toggle"
+                >
+                  {detailsExpanded ? (
+                    <>
+                      <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Hide technical details ({detailItems.length})</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Show technical details ({detailItems.length})</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {showCopyDiagnostics && (detailItems.length > 0 || Boolean(errorCode)) && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyDiagnostics()}
+                  className="nf-error-copy-btn"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" aria-hidden="true" />
+                      <span>Copy diagnostics</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
 
             {detailItems.length > 0 && (!shouldCollapse || detailsExpanded) && (
               <ul id={detailsId} className="nf-error-details">
@@ -191,17 +267,18 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
           </div>
         </div>
 
-        {(onRetry || secondaryAction || onDismiss) && (
+        {(onRetry || extraActions.length > 0 || onDismiss) && (
           <div className="nf-error-actions">
-            {secondaryAction && (
+            {extraActions.map((action) => (
               <button
+                key={action.label}
                 type="button"
-                onClick={secondaryAction.onClick}
+                onClick={action.onClick}
                 className="nf-error-btn nf-error-btn--secondary"
               >
-                <span>{secondaryAction.label}</span>
+                <span>{action.label}</span>
               </button>
-            )}
+            ))}
             {onRetry && (
               <button
                 type="button"

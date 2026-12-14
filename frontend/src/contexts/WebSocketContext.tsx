@@ -1,14 +1,23 @@
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import { TelemetryReading, Alert, NodeExecutionEvent } from '../types';
 import { GraphStatusEvent, RuleMatchedEvent } from '../types/execution';
 import {
   websocketClient,
   ConnectionState,
+  ConnectionHealth,
   WebSocketMessage,
   WebSocketStatusSnapshot,
 } from '../services/websocketClient';
 
-export type { ConnectionState };
+export type { ConnectionState, ConnectionHealth };
 
 export interface ToastAlert {
   id: number | string;
@@ -20,9 +29,16 @@ export interface ToastAlert {
 export interface WebSocketContextType {
   isConnected: boolean;
   connectionStatus: ConnectionState;
+  connectionHealth: ConnectionHealth;
   lastError: string | null;
   reconnectAttempt: number;
+  maxReconnectAttempts: number;
+  nextRetryAt: string | null;
+  lastConnectedAt: string | null;
   lastMessageTimestamp: string | null;
+  connectLatencyMs: number | null;
+  messagesReceived: number;
+  isStreamStale: boolean;
   reconnect: () => void;
   latestReadings: Record<string, TelemetryReading>; // deviceId -> reading
   recentTelemetryStream: TelemetryReading[];
@@ -279,28 +295,53 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const isConnected = statusSnapshot.status === 'connected';
 
+  const contextValue = useMemo<WebSocketContextType>(
+    () => ({
+      isConnected,
+      connectionStatus: statusSnapshot.status,
+      connectionHealth: statusSnapshot.health,
+      lastError: statusSnapshot.lastError,
+      reconnectAttempt: statusSnapshot.reconnectAttempt,
+      maxReconnectAttempts: statusSnapshot.maxReconnectAttempts,
+      nextRetryAt: statusSnapshot.nextRetryAt,
+      lastConnectedAt: statusSnapshot.lastConnectedAt,
+      lastMessageTimestamp: statusSnapshot.lastMessageAt,
+      connectLatencyMs: statusSnapshot.connectLatencyMs,
+      messagesReceived: statusSnapshot.messagesReceived,
+      isStreamStale: statusSnapshot.isStale,
+      reconnect,
+      latestReadings,
+      recentTelemetryStream,
+      activeToasts,
+      nodeExecutions,
+      graphStatuses,
+      removeToast,
+      subscribeTelemetry,
+      subscribeAlerts,
+      subscribeNodeExecution,
+      subscribeGraphStatus,
+      subscribeRuleMatched,
+    }),
+    [
+      isConnected,
+      statusSnapshot,
+      reconnect,
+      latestReadings,
+      recentTelemetryStream,
+      activeToasts,
+      nodeExecutions,
+      graphStatuses,
+      removeToast,
+      subscribeTelemetry,
+      subscribeAlerts,
+      subscribeNodeExecution,
+      subscribeGraphStatus,
+      subscribeRuleMatched,
+    ]
+  );
+
   return (
-    <WebSocketContext.Provider
-      value={{
-        isConnected,
-        connectionStatus: statusSnapshot.status,
-        lastError: statusSnapshot.lastError,
-        reconnectAttempt: statusSnapshot.reconnectAttempt,
-        lastMessageTimestamp: statusSnapshot.lastMessageAt,
-        reconnect,
-        latestReadings,
-        recentTelemetryStream,
-        activeToasts,
-        nodeExecutions,
-        graphStatuses,
-        removeToast,
-        subscribeTelemetry,
-        subscribeAlerts,
-        subscribeNodeExecution,
-        subscribeGraphStatus,
-        subscribeRuleMatched,
-      }}
-    >
+    <WebSocketContext.Provider value={contextValue}>
       {children}
     </WebSocketContext.Provider>
   );

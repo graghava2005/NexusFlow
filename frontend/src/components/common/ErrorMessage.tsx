@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -35,13 +35,26 @@ export interface ErrorMessageProps {
   className?: string;
 }
 
-function normalizeDetails(details?: string | string[] | null): string[] {
+function normalizeDetails(
+  details: string | string[] | null | undefined,
+  primaryMessage: string
+): string[] {
   if (!details) return [];
-  if (Array.isArray(details)) {
-    return details.map((d) => String(d).trim()).filter(Boolean);
+  const rawList = Array.isArray(details)
+    ? details.map((d) => String(d).trim()).filter(Boolean)
+    : String(details).trim()
+    ? [String(details).trim()]
+    : [];
+
+  // Deduplicate identical entries and avoid echoing the primary message verbatim
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const entry of rawList) {
+    if (entry === primaryMessage || seen.has(entry)) continue;
+    seen.add(entry);
+    unique.push(entry);
   }
-  const trimmed = String(details).trim();
-  return trimmed ? [trimmed] : [];
+  return unique;
 }
 
 const DEFAULT_TITLES: Record<ErrorSeverity, string> = {
@@ -72,9 +85,13 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
   className = '',
 }) => {
   const [detailsExpanded, setDetailsExpanded] = useState<boolean>(defaultExpanded);
+  const baseId = useId();
+  const titleId = `${baseId}-title`;
+  const messageId = `${baseId}-msg`;
+  const detailsId = `${baseId}-details`;
 
   const cleanMessage = message ? String(message).trim() : '';
-  const detailItems = normalizeDetails(details);
+  const detailItems = normalizeDetails(details, cleanMessage);
 
   if (!cleanMessage && detailItems.length === 0 && !title) {
     return null;
@@ -83,6 +100,13 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
   const resolvedSeverity: ErrorSeverity = severity ?? variant ?? 'error';
   const resolvedTitle = title || DEFAULT_TITLES[resolvedSeverity];
   const shouldCollapse = collapsibleDetails && detailItems.length > 0;
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && onDismiss) {
+      event.stopPropagation();
+      onDismiss();
+    }
+  };
 
   const renderIcon = () => {
     switch (resolvedSeverity) {
@@ -105,6 +129,9 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
           ? 'assertive'
           : 'polite'
       }
+      aria-labelledby={titleId}
+      aria-describedby={cleanMessage ? messageId : undefined}
+      onKeyDown={handleKeyDown}
       className={`nf-error-banner nf-error-banner--${resolvedSeverity} ${
         compact ? 'nf-error-banner--compact' : ''
       } ${className}`.trim()}
@@ -115,7 +142,9 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
 
           <div className="nf-error-content">
             <div className="nf-error-title-row">
-              <h4 className="nf-error-title">{resolvedTitle}</h4>
+              <h4 id={titleId} className="nf-error-title">
+                {resolvedTitle}
+              </h4>
               {errorCode && <span className="nf-error-code">{errorCode}</span>}
               {timestamp && (
                 <span className="nf-error-time">
@@ -124,11 +153,17 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
               )}
             </div>
 
-            {cleanMessage && <p className="nf-error-message">{cleanMessage}</p>}
+            {cleanMessage && (
+              <p id={messageId} className="nf-error-message">
+                {cleanMessage}
+              </p>
+            )}
 
             {shouldCollapse && (
               <button
                 type="button"
+                aria-expanded={detailsExpanded}
+                aria-controls={detailsId}
                 onClick={() => setDetailsExpanded((prev) => !prev)}
                 className="nf-error-toggle"
               >
@@ -147,7 +182,7 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({
             )}
 
             {detailItems.length > 0 && (!shouldCollapse || detailsExpanded) && (
-              <ul className="nf-error-details">
+              <ul id={detailsId} className="nf-error-details">
                 {detailItems.map((item, idx) => (
                   <li key={`${idx}-${item.slice(0, 24)}`}>{item}</li>
                 ))}

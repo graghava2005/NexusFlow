@@ -1,0 +1,63 @@
+.react-flow__node.nf-exec-node {
+  border-radius: 0.75rem;
+  transition: box-shadow 0.25s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+.react-flow__node.nf-exec-node:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+
+/* Pending / Idle Node */
+.react-flow__node.nf-exec-node--pending > div {
+  border-color: rgba(51, 65, 85, 0.85);
+}
+
+/* Running / Active Execution Node */
+.react-flow__node.nf-exec-node--running > div {
+  border-color: #06b6d4 !important;
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35), 0 0 24px 2px rgba(6, 182, 212, 0.45) !important;
+  animation: nf-node-running-pulse 1.5s ease-in-out infinite;
+}
+
+/* Successful Execution Node */
+.react-flow__node.nf-exec-node--success > div {
+  border-color: rgba(34, 197, 94, 0.75) !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.28), 0 0 16px rgba(34, 197, 94, 0.22) !important;
+}
+
+/* Condition Filtered (evaluated normal / did not trigger branch) */
+.react-flow__node.nf-exec-node--filtered > div {
+  border-color: rgba(100, 116, 139, 0.75) !important;
+  opacity: 0.86;
+}
+
+/* Alert / Threshold Triggered Node */
+.react-flow__node.nf-exec-node--alert > div {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 0 22px 2px rgba(245, 158, 11, 0.45) !important;
+}
+
+/* Failed / Error Execution Node */
+.react-flow__node.nf-exec-node--failed > div {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4), 0 0 24px 3px rgba(239, 68, 68, 0.5) !important;
+}
+
+@keyframes nf-node-running-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.35), 0 0 22px 2px rgba(6, 182, 212, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.55), 0 0 28px 4px rgba(6, 182, 212, 0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__node.nf-exec-node,
+  .react-flow__node.nf-exec-node > div {
+    transition: none !important;
+    animation: none !important;
+  }
+}

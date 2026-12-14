@@ -1,0 +1,74 @@
+.react-flow__edge.nf-exec-edge path.react-flow__edge-path {
+  transition: stroke 0.25s ease, stroke-width 0.2s ease, opacity 0.2s ease;
+}
+
+/* Idle / Standby Connection */
+.react-flow__edge.nf-exec-edge--idle path.react-flow__edge-path {
+  stroke: #475569;
+  stroke-width: 2px;
+  stroke-dasharray: none;
+  opacity: 0.72;
+}
+
+/* Active Streaming Connection */
+.react-flow__edge.nf-exec-edge--active path.react-flow__edge-path {
+  stroke: #06b6d4;
+  stroke-width: 2.5px;
+  stroke-dasharray: 7 4;
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(6, 182, 212, 0.55));
+  animation: nf-edge-flow 0.9s linear infinite;
+}
+
+/* Alert Triggered Connection */
+.react-flow__edge.nf-exec-edge--alert path.react-flow__edge-path {
+  stroke: #f59e0b;
+  stroke-width: 2.75px;
+  stroke-dasharray: 8 4;
+  opacity: 1;
+  filter: drop-shadow(0 0 7px rgba(245, 158, 11, 0.6));
+  animation: nf-edge-flow 0.75s linear infinite;
+}
+
+/* Filtered / Non-Matching Branch */
+.react-flow__edge.nf-exec-edge--filtered path.react-flow__edge-path {
+  stroke: #64748b;
+  stroke-width: 1.75px;
+  stroke-dasharray: 3 5;
+  opacity: 0.55;
+  animation: none;
+}
+
+/* Failed Connection */
+.react-flow__edge.nf-exec-edge--failed path.react-flow__edge-path {
+  stroke: #ef4444;
+  stroke-width: 2.5px;
+  stroke-dasharray: 5 4;
+  opacity: 0.95;
+  animation: none;
+}
+
+/* Preserve readable React Flow edge selection state */
+.react-flow__edge.selected path.react-flow__edge-path {
+  stroke: #38bdf8;
+  stroke-width: 3.25px;
+  opacity: 1;
+}
+
+@keyframes nf-edge-flow {
+  from {
+    stroke-dashoffset: 22;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__edge.nf-exec-edge path.react-flow__edge-path,
+  .react-flow__edge.nf-exec-edge--active path.react-flow__edge-path,
+  .react-flow__edge.nf-exec-edge--alert path.react-flow__edge-path {
+    animation: none !important;
+    transition: none !important;
+  }
+}

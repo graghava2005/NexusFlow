@@ -25,6 +25,7 @@ export const AppContent: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSimRunning, setIsSimRunning] = useState(true);
+  const [dismissedGlobalError, setDismissedGlobalError] = useState<string | null>(null);
   const [alertStats, setAlertStats] = useState({ active_total: 0, critical: 0, warning: 0, info: 0 });
 
   const {
@@ -189,6 +190,13 @@ export const AppContent: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-nexus-bg text-slate-100 flex">
+      <a
+        href="#nexusflow-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-cyan-600 focus:text-white focus:text-xs focus:font-bold"
+      >
+        Skip to main content
+      </a>
+
       {/* Toast Notification Container */}
       <ToastContainer />
 
@@ -239,18 +247,54 @@ export const AppContent: React.FC = () => {
           onToggleSim={handleToggleSimulator}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-4">
-          {connectionStatus === 'error' && lastError && (
-            <ErrorMessage
-              compact
-              severity="error"
-              source="WebSocket Stream"
-              title="Real-time Stream Interrupted"
-              message={lastError}
-              onRetry={reconnect}
-              retryLabel="Reconnect"
-            />
-          )}
+        <main
+          id="nexusflow-main-content"
+          tabIndex={-1}
+          className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-4 focus:outline-none"
+        >
+          {/* Mobile Quick Navigation Bar */}
+          <nav
+            aria-label="Quick mobile navigation"
+            className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1"
+          >
+            {(
+              [
+                { id: 'dashboard', label: 'Dashboard' },
+                { id: 'telemetry', label: 'Telemetry' },
+                { id: 'rules', label: 'Flow Studio' },
+                { id: 'alerts', label: 'Alerts' },
+                { id: 'devices', label: 'Devices' },
+              ] as { id: NavigationTab; label: string }[]
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setCurrentTab(item.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors ${
+                  currentTab === item.id
+                    ? 'bg-cyan-600/20 text-cyan-300 border-cyan-500/40'
+                    : 'bg-slate-900 text-slate-400 border-slate-800'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          {connectionStatus === 'error' &&
+            lastError &&
+            lastError !== dismissedGlobalError && (
+              <ErrorMessage
+                compact
+                severity="error"
+                source="WebSocket Stream"
+                title="Real-time Stream Interrupted"
+                message={lastError}
+                onRetry={reconnect}
+                retryLabel="Reconnect"
+                onDismiss={() => setDismissedGlobalError(lastError)}
+              />
+            )}
           {renderActiveTab()}
         </main>
       </div>

@@ -149,6 +149,33 @@ const DeviceMatrixCard: React.FC<DeviceMatrixCardProps> = React.memo(
 
 DeviceMatrixCard.displayName = 'DeviceMatrixCard';
 
+interface StreamPacketRowProps {
+  packet: TelemetryReading;
+}
+
+const StreamPacketRow: React.FC<StreamPacketRowProps> = React.memo(({ packet }) => {
+  const devId = packet.deviceId || packet.device_id;
+  return (
+    <tr className={packet.is_abnormal ? 'bg-red-950/20' : ''}>
+      <td className="font-mono text-slate-300">{formatShortTime(packet.timestamp)}</td>
+      <td className="font-semibold text-white">{packet.device_name || devId}</td>
+      <td className="font-mono text-red-400">{formatMetricCell(packet.temperature, '°C')}</td>
+      <td className="font-mono text-blue-400">{formatMetricCell(packet.humidity, '%')}</td>
+      <td className="font-mono text-amber-400">
+        {formatMetricCell(packet.energy_consumption ?? packet.energy, 'kWh')}
+      </td>
+      <td className="font-mono text-cyan-400">
+        {formatMetricCell(packet.air_quality ?? packet.aqi, 'AQI')}
+      </td>
+      <td className="text-right">
+        <SensorStatus status={packet.is_abnormal ? 'abnormal' : 'normal'} />
+      </td>
+    </tr>
+  );
+});
+
+StreamPacketRow.displayName = 'StreamPacketRow';
+
 export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
   initialDeviceId = 'all',
   onDeviceFilterChange,
@@ -525,16 +552,30 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
 
       {/* Loading / Empty / Live Content */}
       {isLoading ? (
-        <div className="nf-empty-state" role="status" aria-live="polite">
-          <div className="nf-empty-icon">
-            <RefreshCw className="w-6 h-6 animate-spin" aria-hidden="true" />
+        <div className="space-y-4" role="status" aria-live="polite" aria-label="Loading live telemetry">
+          <div className="nf-metrics-grid">
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="h-36 rounded-2xl bg-nexus-card/70 border border-nexus-border animate-pulse p-5 flex flex-col justify-between"
+              >
+                <div className="h-3 w-28 rounded bg-slate-700/70" />
+                <div className="h-7 w-24 rounded bg-slate-700/80" />
+                <div className="h-2.5 w-36 rounded bg-slate-800" />
+              </div>
+            ))}
           </div>
-          <h2 className="text-base font-bold text-white">
-            Connecting to Telemetry Stream...
-          </h2>
-          <p className="text-xs text-slate-400 max-w-md">
-            Waiting for initial sensor inventory and live WebSocket telemetry packets.
-          </p>
+          <div className="nf-empty-state">
+            <div className="nf-empty-icon">
+              <RefreshCw className="w-6 h-6 animate-spin" aria-hidden="true" />
+            </div>
+            <h2 className="text-base font-bold text-white">
+              Connecting to Telemetry Stream...
+            </h2>
+            <p className="text-xs text-slate-400 max-w-md">
+              Waiting for initial sensor inventory and live WebSocket telemetry packets.
+            </p>
+          </div>
         </div>
       ) : !hasData && deviceEntries.length === 0 ? (
         <div className="nf-empty-state">
@@ -705,6 +746,7 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
                     <button
                       key={filterVal}
                       type="button"
+                      aria-pressed={statusFilter === filterVal}
                       onClick={() => setStatusFilter(filterVal)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize border transition-colors ${
                         statusFilter === filterVal
@@ -774,40 +816,10 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
                       .map((packet, idx) => {
                         const devId = packet.deviceId || packet.device_id;
                         return (
-                          <tr
+                          <StreamPacketRow
                             key={`${devId}-${packet.timestamp}-${idx}`}
-                            className={packet.is_abnormal ? 'bg-red-950/20' : ''}
-                          >
-                            <td className="font-mono text-slate-300">
-                              {formatShortTime(packet.timestamp)}
-                            </td>
-                            <td className="font-semibold text-white">
-                              {packet.device_name || devId}
-                            </td>
-                            <td className="font-mono text-red-400">
-                              {formatMetricCell(packet.temperature, '°C')}
-                            </td>
-                            <td className="font-mono text-blue-400">
-                              {formatMetricCell(packet.humidity, '%')}
-                            </td>
-                            <td className="font-mono text-amber-400">
-                              {formatMetricCell(
-                                packet.energy_consumption ?? packet.energy,
-                                'kWh'
-                              )}
-                            </td>
-                            <td className="font-mono text-cyan-400">
-                              {formatMetricCell(
-                                packet.air_quality ?? packet.aqi,
-                                'AQI'
-                              )}
-                            </td>
-                            <td className="text-right">
-                              <SensorStatus
-                                status={packet.is_abnormal ? 'abnormal' : 'normal'}
-                              />
-                            </td>
-                          </tr>
+                            packet={packet}
+                          />
                         );
                       })}
                   </tbody>

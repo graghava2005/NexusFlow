@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useRef,
   useMemo,
+  useEffect,
   createContext,
   useContext,
 } from 'react';
@@ -34,6 +35,7 @@ import {
   Activity,
   Sparkles,
   RotateCcw,
+  PanelLeft,
 } from 'lucide-react';
 
 import { customNodeTypes } from '../nodes';
@@ -184,6 +186,7 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showEdgeLabels, setShowEdgeLabels] = useState<boolean>(true);
   const [animateEdges, setAnimateEdges] = useState<boolean>(true);
+  const [isPaletteOpen, setIsPaletteOpen] = useState<boolean>(false);
   const [actionError, setActionError] = useState<{
     title: string;
     message: string;
@@ -192,6 +195,26 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
   } | null>(null);
 
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showTransientStatus = useCallback((msg: string, durationMs = 3500) => {
+    setStatusMessage(msg);
+    if (statusTimerRef.current !== null) {
+      clearTimeout(statusTimerRef.current);
+    }
+    statusTimerRef.current = setTimeout(() => {
+      statusTimerRef.current = null;
+      setStatusMessage(null);
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) {
+        clearTimeout(statusTimerRef.current);
+      }
+    };
+  }, []);
 
   const {
     executionState,
@@ -328,8 +351,7 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       };
       const res = await api.createGraph(graphDef);
       setValidationResult(res.validation);
-      setStatusMessage('Graph successfully saved to database.');
-      setTimeout(() => setStatusMessage(null), 3500);
+      showTransientStatus('Graph successfully saved to database.', 3500);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save graph';
       setStatusMessage(null);
@@ -351,8 +373,10 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       if (pipelineStatus === 'compiling') {
         setStopped();
       }
-      setStatusMessage('✓ Graph compiled successfully. No structural or acyclic errors found.');
-      setTimeout(() => setStatusMessage(null), 4000);
+      showTransientStatus(
+        '✓ Graph compiled successfully. No structural or acyclic errors found.',
+        4000
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Graph compilation failed';
       setStatusMessage(null);
@@ -372,8 +396,10 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       await api.createGraph({ id: graphId, name: graphName, nodes, edges, isActive: true });
       await api.activateGraph(graphId);
       setRunning();
-      setStatusMessage(`⚡ Pipeline "${graphName}" is LIVE and executing incoming telemetry streams.`);
-      setTimeout(() => setStatusMessage(null), 4000);
+      showTransientStatus(
+        `⚡ Pipeline "${graphName}" is LIVE and executing incoming telemetry streams.`,
+        4000
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Activation failed';
       setStatusMessage(null);
@@ -391,8 +417,7 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       setActionError(null);
       await api.pauseGraph(graphId);
       setPaused();
-      setStatusMessage('Pipeline execution paused.');
-      setTimeout(() => setStatusMessage(null), 2500);
+      showTransientStatus('Pipeline execution paused.', 2500);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to pause pipeline';
       setActionError({
@@ -408,8 +433,7 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       setActionError(null);
       await api.resumeGraph(graphId);
       setRunning();
-      setStatusMessage('Pipeline execution resumed.');
-      setTimeout(() => setStatusMessage(null), 2500);
+      showTransientStatus('Pipeline execution resumed.', 2500);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to resume pipeline';
       setActionError({
@@ -425,8 +449,10 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       setActionError(null);
       await api.stopGraph(graphId);
       setStopped();
-      setStatusMessage('Pipeline stopped and detached from telemetry ingestion.');
-      setTimeout(() => setStatusMessage(null), 2500);
+      showTransientStatus(
+        'Pipeline stopped and detached from telemetry ingestion.',
+        2500
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to stop pipeline';
       setActionError({
@@ -648,6 +674,15 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsPaletteOpen((prev) => !prev)}
+            className="lg:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors"
+          >
+            <PanelLeft className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+            <span>{isPaletteOpen ? 'Hide Nodes' : 'Nodes'}</span>
+          </button>
+
           <ConnectionStatus compact />
 
           {/* Preset templates */}
@@ -783,8 +818,16 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
 
       {/* Main Workspace Body */}
       <div className="flex-1 flex overflow-hidden relative" ref={reactFlowWrapper}>
-        {/* Left Palette */}
-        <NodePalette />
+        {/* Left Palette (responsive drawer on <lg, persistent sidebar on lg+) */}
+        <div
+          className={`${
+            isPaletteOpen
+              ? 'absolute inset-y-0 left-0 z-20 block shadow-2xl'
+              : 'hidden'
+          } lg:static lg:block h-full`}
+        >
+          <NodePalette />
+        </div>
 
         {/* Center React Flow Canvas */}
         <div
@@ -795,6 +838,23 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
             }
           }}
         >
+          {nodes.length === 0 && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
+              <div className="pointer-events-auto bg-nexus-card/95 border border-slate-700 rounded-2xl p-6 max-w-sm shadow-2xl space-y-3">
+                <h3 className="text-sm font-bold text-white">Pipeline Canvas is Empty</h3>
+                <p className="text-xs text-slate-400">
+                  Drag sensors, math operators, and actions from the Node Library or load a starter preset.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleLoadPreset('turbine')}
+                  className="px-4 py-2 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-500 text-white transition-colors"
+                >
+                  Load Turbine Preset
+                </button>
+              </div>
+            </div>
+          )}
           <NodeExecutionContext.Provider value={nodeStates}>
             <ReactFlow
               nodes={renderedNodes}

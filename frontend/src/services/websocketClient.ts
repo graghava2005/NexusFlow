@@ -23,6 +23,8 @@ type StatusListener = (snapshot: WebSocketStatusSnapshot) => void;
 
 const BASE_RECONNECT_DELAY_MS = 3000;
 const MAX_RECONNECT_DELAY_MS = 30000;
+const MAX_RECONNECT_ATTEMPTS = 10;
+const RECONNECT_JITTER_MS = 500;
 
 export function resolveWebSocketUrl(): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -41,6 +43,7 @@ class WebSocketClient {
   private consumers = 0;
   private shouldReconnect = false;
   private hadError = false;
+  private networkListenersAttached = false;
 
   private messageListeners: Set<MessageListener> = new Set();
   private statusListeners: Set<StatusListener> = new Set();
@@ -75,6 +78,7 @@ class WebSocketClient {
   acquire(): void {
     this.consumers += 1;
     this.shouldReconnect = true;
+    this.attachNetworkListeners();
     this.connect();
   }
 
@@ -172,7 +176,24 @@ class WebSocketClient {
           return;
         }
 
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          this.updateSnapshot({
+            status: 'disconnected',
+            lastError: 'Browser offline. Waiting for network recovery...',
+          });
+          return;
+        }
+
         const nextAttempt = this.snapshot.reconnectAttempt + 1;
+        if (nextAttempt > MAX_RECONNECT_ATTEMPTS) {
+          this.updateSnapshot({
+            status: 'error',
+            lastError: `Max reconnect attempts (${MAX_RECONNECT_ATTEMPTS}) reached. Click Retry to reconnect.`,
+            reconnectAttempt: MAX_RECONNECT_ATTEMPTS,
+          });
+          return;
+        }
+
         const closeReason = closeEvent.reason
           ? `Connection closed: ${closeEvent.reason}`
           : this.hadError
@@ -191,6 +212,14 @@ class WebSocketClient {
       const message = err instanceof Error ? err.message : 'Failed to open WebSocket connection';
       console.error('[WebSocket] Connection failed:', err);
       const nextAttempt = this.snapshot.reconnectAttempt + 1;
+      if (nextAttempt > MAX_RECONNECT_ATTEMPTS) {
+        this.updateSnapshot({
+          status: 'error',
+          lastError: `Max reconnect attempts (${MAX_RECONNECT_ATTEMPTS}) reached: ${message}`,
+          reconnectAttempt: MAX_RECONNECT_ATTEMPTS,
+        });
+        return;
+      }
       this.updateSnapshot({
         status: 'error',
         lastError: message,
@@ -204,6 +233,7 @@ class WebSocketClient {
 
   disconnect(): void {
     this.shouldReconnect = false;
+    this.detachNetworkListeners();
     this.clearReconnectTimer();
     this.teardownSocket();
     this.updateSnapshot({
@@ -212,10 +242,46 @@ class WebSocketClient {
     });
   }
 
+  private handleBrowserOnline = (): void => {
+    if (!this.shouldReconnect || this.consumers === 0) return;
+    if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
+      this.updateSnapshot({
+        status: 'connecting',
+        lastError: null,
+        reconnectAttempt: 0,
+      });
+      this.connect();
+    }
+  };
+
+  private handleBrowserOffline = (): void => {
+    this.clearReconnectTimer();
+    this.teardownSocket();
+    this.updateSnapshot({
+      status: 'disconnected',
+      lastError: 'Network connection lost. Waiting to come back online...',
+    });
+  };
+
+  private attachNetworkListeners(): void {
+    if (this.networkListenersAttached || typeof window === 'undefined') return;
+    window.addEventListener('online', this.handleBrowserOnline);
+    window.addEventListener('offline', this.handleBrowserOffline);
+    this.networkListenersAttached = true;
+  }
+
+  private detachNetworkListeners(): void {
+    if (!this.networkListenersAttached || typeof window === 'undefined') return;
+    window.removeEventListener('online', this.handleBrowserOnline);
+    window.removeEventListener('offline', this.handleBrowserOffline);
+    this.networkListenersAttached = false;
+  }
+
   private scheduleReconnect(attempt: number): void {
     this.clearReconnectTimer();
+    const jitter = Math.floor(Math.random() * RECONNECT_JITTER_MS);
     const delay = Math.min(
-      BASE_RECONNECT_DELAY_MS * Math.pow(1.5, Math.max(0, attempt - 1)),
+      BASE_RECONNECT_DELAY_MS * Math.pow(1.5, Math.max(0, attempt - 1)) + jitter,
       MAX_RECONNECT_DELAY_MS
     );
 

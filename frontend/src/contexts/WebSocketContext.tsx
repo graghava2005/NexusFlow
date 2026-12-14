@@ -267,6 +267,12 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => {
       unsubMessages();
       unsubStatus();
+      telemetrySubscribers.current.clear();
+      alertSubscribers.current.clear();
+      nodeSubscribers.current.clear();
+      graphStatusSubscribers.current.clear();
+      ruleMatchedSubscribers.current.clear();
+      lastTelemetryTimestampByDevice.current.clear();
       websocketClient.release();
     };
   }, []);

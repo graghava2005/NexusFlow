@@ -416,6 +416,11 @@ export const VisualGraphBuilder: React.FC = () => {
     });
   }, [edges, edgeStates]);
 
+  const activeEdgeCount = useMemo(
+    () => Object.values(edgeStates).filter((s) => s.status === 'active' || s.status === 'alert').length,
+    [edgeStates]
+  );
+
   const activeErrorBanner = actionError
     ? actionError
     : validationResult && !validationResult.isValid
@@ -685,6 +690,11 @@ export const VisualGraphBuilder: React.FC = () => {
               <span>
                 Reactive Stream Graph Engine • {nodes.length} Nodes • {edges.length} Edges
               </span>
+              {activeEdgeCount > 0 && (
+                <span className="text-cyan-300 font-mono">
+                  • {activeEdgeCount} flowing
+                </span>
+              )}
               {executionState.activeNodeIds.length > 0 && (
                 <span className="text-cyan-400 font-mono">
                   • {executionState.activeNodeIds.length} active

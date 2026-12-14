@@ -1,5 +1,17 @@
 .react-flow__edge.nf-exec-edge path.react-flow__edge-path {
-  transition: stroke 0.25s ease, stroke-width 0.2s ease, opacity 0.2s ease;
+  stroke-linecap: round;
+  transition: stroke 0.28s ease, stroke-width 0.2s ease, opacity 0.25s ease, filter 0.25s ease;
+}
+
+.react-flow__edge.nf-exec-edge:hover path.react-flow__edge-path {
+  opacity: 1;
+  stroke-width: 3px;
+}
+
+.react-flow__edge.nf-exec-edge:focus-visible path.react-flow__edge-path {
+  stroke: #38bdf8;
+  stroke-width: 3.5px;
+  outline: none;
 }
 
 /* Idle / Standby Connection */
@@ -79,5 +91,14 @@
   .react-flow__edge.nf-exec-edge--alert path.react-flow__edge-path {
     animation: none !important;
     transition: none !important;
+    filter: none !important;
+  }
+
+  .react-flow__edge.nf-exec-edge--active path.react-flow__edge-path {
+    stroke-dasharray: 10 4;
+  }
+
+  .react-flow__edge.nf-exec-edge--alert path.react-flow__edge-path {
+    stroke-dasharray: 12 4;
   }
 }

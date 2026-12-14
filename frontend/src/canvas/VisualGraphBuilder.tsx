@@ -13,6 +13,7 @@ import {
   NodeChange,
   EdgeChange,
   BackgroundVariant,
+  MarkerType,
   Panel,
 } from '@xyflow/react';
 import {
@@ -384,16 +385,33 @@ export const VisualGraphBuilder: React.FC = () => {
     });
   }, [nodes, nodeStates]);
 
-  // Apply execution-aware edge classes and animation dynamically
+  // Apply execution-aware edge classes, directional markers, and animation dynamically
   const renderedEdges = useMemo<Edge[]>(() => {
+    const markerColorMap: Record<string, string> = {
+      active: '#06B6D4',
+      completed: '#22C55E',
+      alert: '#F59E0B',
+      failed: '#EF4444',
+      filtered: '#64748B',
+      idle: '#475569',
+    };
+
     return edges.map((edge) => {
       const state = edgeStates[edge.id];
       const edgeStatus = state?.status ?? 'idle';
       const isAnimated = state?.isAnimated ?? false;
+      const markerColor = markerColorMap[edgeStatus] ?? '#475569';
       return {
         ...edge,
         animated: isAnimated,
         className: `nf-exec-edge nf-exec-edge--${edgeStatus}`,
+        ariaLabel: `Connection from ${edge.source} to ${edge.target} (${edgeStatus})`,
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          color: markerColor,
+          width: 16,
+          height: 16,
+        },
       };
     });
   }, [edges, edgeStates]);

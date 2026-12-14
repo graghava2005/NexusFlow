@@ -5,9 +5,18 @@
 /* Idle / Standby Connection */
 .react-flow__edge.nf-exec-edge--idle path.react-flow__edge-path {
   stroke: #475569;
-  stroke-width: 2px;
+  stroke-width: 1.75px;
   stroke-dasharray: none;
-  opacity: 0.72;
+  opacity: 0.6;
+}
+
+/* Completed / Traversed Connection */
+.react-flow__edge.nf-exec-edge--completed path.react-flow__edge-path {
+  stroke: #22c55e;
+  stroke-width: 2.25px;
+  stroke-dasharray: none;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.35));
 }
 
 /* Active Streaming Connection */

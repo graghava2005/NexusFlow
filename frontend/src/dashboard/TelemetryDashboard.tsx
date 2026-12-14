@@ -24,12 +24,15 @@ export interface TelemetryDashboardProps {
   onNavigateToRules?: () => void;
 }
 
+export type TelemetryStatusFilter = 'all' | 'online' | 'abnormal' | 'stale';
+
 interface CombinedDeviceView {
   deviceId: string;
   name: string;
   type: string;
   location: string;
   status: string;
+  isStale: boolean;
   lastSeen: string | null;
   reading: TelemetryReading | null;
 }
@@ -64,11 +67,93 @@ function computeRange(
   };
 }
 
+interface DeviceMatrixCardProps {
+  device: CombinedDeviceView;
+  isSelected: boolean;
+  onSelect: (deviceId: string) => void;
+}
+
+const DeviceMatrixCard: React.FC<DeviceMatrixCardProps> = React.memo(
+  ({ device: dev, isSelected, onSelect }) => {
+    const r = dev.reading;
+    const isAbn = Boolean(r?.is_abnormal);
+
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelect(dev.deviceId)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(dev.deviceId);
+          }
+        }}
+        className={`nf-device-card ${
+          isSelected ? 'nf-device-card--selected' : ''
+        } ${isAbn ? 'nf-device-card--abnormal' : ''}`.trim()}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <span className="font-mono text-xs font-bold text-cyan-400 block">
+              {dev.deviceId}
+            </span>
+            <h3 className="text-sm font-bold text-white truncate">{dev.name}</h3>
+            <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 truncate">
+              <MapPin className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
+              <span>
+                {dev.location} &bull; {dev.type}
+              </span>
+            </p>
+          </div>
+
+          <SensorStatus status={dev.status} lastUpdated={dev.lastSeen} />
+        </div>
+
+        <div className="nf-device-readings">
+          <div className="nf-device-reading-cell">
+            <span className="text-[10px] uppercase text-slate-400 block">Temp</span>
+            <span className="text-xs font-bold font-mono text-red-400">
+              {formatMetricCell(r?.temperature, '°C')}
+            </span>
+          </div>
+          <div className="nf-device-reading-cell">
+            <span className="text-[10px] uppercase text-slate-400 block">Humidity</span>
+            <span className="text-xs font-bold font-mono text-blue-400">
+              {formatMetricCell(r?.humidity, '%')}
+            </span>
+          </div>
+          <div className="nf-device-reading-cell">
+            <span className="text-[10px] uppercase text-slate-400 block">Energy</span>
+            <span className="text-xs font-bold font-mono text-amber-400">
+              {formatMetricCell(r ? r.energy_consumption ?? r.energy : null, 'kWh')}
+            </span>
+          </div>
+          <div className="nf-device-reading-cell">
+            <span className="text-[10px] uppercase text-slate-400 block">AQI</span>
+            <span className="text-xs font-bold font-mono text-cyan-400">
+              {formatMetricCell(r ? r.air_quality ?? r.aqi : null, '')}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-nexus-border/60">
+          <span>{dev.isStale ? 'Stale update' : 'Updated'}</span>
+          <span className="font-mono">{formatShortTime(dev.lastSeen)}</span>
+        </div>
+      </div>
+    );
+  }
+);
+
+DeviceMatrixCard.displayName = 'DeviceMatrixCard';
+
 export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
   initialDeviceId = 'all',
   onNavigateToRules,
 }) => {
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(initialDeviceId);
+  const [statusFilter, setStatusFilter] = useState<TelemetryStatusFilter>('all');
   const [dismissedError, setDismissedError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,6 +172,9 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
     readingsList,
     stream,
     devices,
+    staleByDevice,
+    isDataStale,
+    summary,
     isLoading,
     isRefreshing,
     hasData,
@@ -114,16 +202,21 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
       const id = dev.deviceId || dev.id;
       if (!id) continue;
       const reading = readingsByDevice[id] || null;
+      const isStale = Boolean(reading && staleByDevice[id]);
+      const resolvedStatus = reading
+        ? reading.is_abnormal
+          ? 'abnormal'
+          : isStale
+          ? 'stale'
+          : 'online'
+        : dev.status || 'unknown';
       map.set(id, {
         deviceId: id,
         name: dev.name || id,
         type: dev.type || 'industrial',
         location: dev.location || 'Facility Floor',
-        status: reading
-          ? reading.is_abnormal
-            ? 'abnormal'
-            : 'online'
-          : dev.status || 'unknown',
+        status: resolvedStatus,
+        isStale,
         lastSeen: reading?.timestamp || dev.last_seen || null,
         reading,
       });
@@ -131,12 +224,14 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
 
     for (const [id, reading] of Object.entries(readingsByDevice)) {
       if (!map.has(id)) {
+        const isStale = Boolean(staleByDevice[id]);
         map.set(id, {
           deviceId: id,
           name: reading.device_name || id,
           type: 'multisensor',
           location: 'Live Telemetry Stream',
-          status: reading.is_abnormal ? 'abnormal' : 'online',
+          status: reading.is_abnormal ? 'abnormal' : isStale ? 'stale' : 'online',
+          isStale,
           lastSeen: reading.timestamp || null,
           reading,
         });
@@ -144,7 +239,16 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
     }
 
     return Array.from(map.values());
-  }, [devices, readingsByDevice]);
+  }, [devices, readingsByDevice, staleByDevice]);
+
+  const filteredDeviceEntries = useMemo(() => {
+    if (statusFilter === 'all') return deviceEntries;
+    return deviceEntries.filter((d) => d.status === statusFilter);
+  }, [deviceEntries, statusFilter]);
+
+  const handleToggleDeviceSelection = React.useCallback((devId: string) => {
+    setSelectedDeviceId((prev) => (prev === devId ? 'all' : devId));
+  }, []);
 
   // Resolve the reading currently highlighted in the top SensorMetricCard grid
   const activeReading: TelemetryReading | null = useMemo(() => {
@@ -206,10 +310,13 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
       ? `Latest: ${activeDeviceInfo?.name || activeReading.device_name || activeReading.device_id}`
       : 'No active source';
 
+  const activeReadingId = activeReading?.deviceId || activeReading?.device_id;
+  const isActiveReadingStale = Boolean(activeReadingId && staleByDevice[activeReadingId]);
+
   const cardBaseStatus = activeReading
     ? activeReading.is_abnormal
       ? 'abnormal'
-      : isConnected
+      : isConnected && !isActiveReadingStale
       ? 'online'
       : 'stale'
     : activeDeviceInfo?.status || (isConnected ? 'unknown' : 'offline');
@@ -319,11 +426,50 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
             <span className="nf-summary-label">Last Packet</span>
             <span className="text-sm font-bold font-mono text-slate-200">
               {formatShortTime(lastUpdated)}
+              {isDataStale && hasData ? ' (Stale)' : ''}
             </span>
           </div>
-          <Clock className="w-5 h-5 text-blue-400" aria-hidden="true" />
+          <Clock
+            className={`w-5 h-5 ${isDataStale ? 'text-amber-400' : 'text-blue-400'}`}
+            aria-hidden="true"
+          />
         </div>
       </div>
+
+      {/* Fleet Averages Bar */}
+      {summary.reportingCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-nexus-card/70 border border-nexus-border text-xs text-slate-300">
+          <span className="font-semibold text-slate-400 uppercase tracking-wider text-[11px]">
+            Fleet Averages ({summary.reportingCount} reporting):
+          </span>
+          <div className="flex flex-wrap items-center gap-4 font-mono">
+            <span>
+              Temp:{' '}
+              <strong className="text-red-400">
+                {summary.avgTemperature !== null ? `${summary.avgTemperature}°C` : '--'}
+              </strong>
+            </span>
+            <span>
+              Hum:{' '}
+              <strong className="text-blue-400">
+                {summary.avgHumidity !== null ? `${summary.avgHumidity}%` : '--'}
+              </strong>
+            </span>
+            <span>
+              Total Energy:{' '}
+              <strong className="text-amber-400">
+                {summary.totalEnergy !== null ? `${summary.totalEnergy} kWh` : '--'}
+              </strong>
+            </span>
+            <span>
+              Peak AQI:{' '}
+              <strong className="text-cyan-400">
+                {summary.maxAqi !== null ? `${summary.maxAqi}` : '--'}
+              </strong>
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Non-blocking Error Feedback */}
       {activeErrorMessage && (hasData || deviceEntries.length > 0) && (
@@ -525,100 +671,42 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
                 <Cpu className="w-4 h-4 text-emerald-400" aria-hidden="true" />
                 Connected Sensor Devices
               </h2>
-              <span className="nf-section-meta">
-                Click a device card to inspect its metrics
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'online', 'abnormal', 'stale'] as TelemetryStatusFilter[]).map(
+                  (filterVal) => (
+                    <button
+                      key={filterVal}
+                      type="button"
+                      onClick={() => setStatusFilter(filterVal)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize border transition-colors ${
+                        statusFilter === filterVal
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
+                          : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-slate-200'
+                      }`}
+                    >
+                      {filterVal}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
-            <div className="nf-devices-grid">
-              {deviceEntries.map((dev) => {
-                const isSelected = selectedDeviceId === dev.deviceId;
-                const r = dev.reading;
-                const isAbn = Boolean(r?.is_abnormal);
-
-                return (
-                  <div
+            {filteredDeviceEntries.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center bg-nexus-card/50 border border-nexus-border rounded-xl">
+                No sensor devices match the &ldquo;{statusFilter}&rdquo; filter.
+              </p>
+            ) : (
+              <div className="nf-devices-grid">
+                {filteredDeviceEntries.map((dev) => (
+                  <DeviceMatrixCard
                     key={dev.deviceId}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() =>
-                      setSelectedDeviceId(isSelected ? 'all' : dev.deviceId)
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedDeviceId(isSelected ? 'all' : dev.deviceId);
-                      }
-                    }}
-                    className={`nf-device-card ${
-                      isSelected ? 'nf-device-card--selected' : ''
-                    } ${isAbn ? 'nf-device-card--abnormal' : ''}`.trim()}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="font-mono text-xs font-bold text-cyan-400 block">
-                          {dev.deviceId}
-                        </span>
-                        <h3 className="text-sm font-bold text-white truncate">
-                          {dev.name}
-                        </h3>
-                        <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 truncate">
-                          <MapPin className="w-3 h-3 flex-shrink-0" aria-hidden="true" />
-                          <span>
-                            {dev.location} &bull; {dev.type}
-                          </span>
-                        </p>
-                      </div>
-
-                      <SensorStatus status={dev.status} lastUpdated={dev.lastSeen} />
-                    </div>
-
-                    <div className="nf-device-readings">
-                      <div className="nf-device-reading-cell">
-                        <span className="text-[10px] uppercase text-slate-400 block">
-                          Temp
-                        </span>
-                        <span className="text-xs font-bold font-mono text-red-400">
-                          {formatMetricCell(r?.temperature, '°C')}
-                        </span>
-                      </div>
-                      <div className="nf-device-reading-cell">
-                        <span className="text-[10px] uppercase text-slate-400 block">
-                          Humidity
-                        </span>
-                        <span className="text-xs font-bold font-mono text-blue-400">
-                          {formatMetricCell(r?.humidity, '%')}
-                        </span>
-                      </div>
-                      <div className="nf-device-reading-cell">
-                        <span className="text-[10px] uppercase text-slate-400 block">
-                          Energy
-                        </span>
-                        <span className="text-xs font-bold font-mono text-amber-400">
-                          {formatMetricCell(
-                            r ? r.energy_consumption ?? r.energy : null,
-                            'kWh'
-                          )}
-                        </span>
-                      </div>
-                      <div className="nf-device-reading-cell">
-                        <span className="text-[10px] uppercase text-slate-400 block">
-                          AQI
-                        </span>
-                        <span className="text-xs font-bold font-mono text-cyan-400">
-                          {formatMetricCell(r ? r.air_quality ?? r.aqi : null, '')}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-nexus-border/60">
-                      <span>Updated</span>
-                      <span className="font-mono">{formatShortTime(dev.lastSeen)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    device={dev}
+                    isSelected={selectedDeviceId === dev.deviceId}
+                    onSelect={handleToggleDeviceSelection}
+                  />
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Live Incoming Packet Feed */}

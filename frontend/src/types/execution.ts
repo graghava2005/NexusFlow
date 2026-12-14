@@ -99,10 +99,27 @@ export interface NodeExecutionState {
   inputValue?: unknown;
   outputValue?: unknown;
   executionTimeMs: number;
+  lastDurationMs?: number;
+  executionCount: number;
   timestamp: string | null;
   isRecent: boolean;
   hasExecuted: boolean;
   errorMessage?: string;
+}
+
+/**
+ * Completed/stopped/failed pipeline run summary for execution history tracking.
+ */
+export interface PipelineExecutionRunSummary {
+  runId: string;
+  graphId: string;
+  startedAt: string;
+  endedAt: string;
+  durationMs: number;
+  finalStatus: Extract<PipelineExecutionStatus, 'completed' | 'stopped' | 'failed'>;
+  processedCount: number;
+  matchedCount: number;
+  errorCount: number;
 }
 
 /**
@@ -147,8 +164,10 @@ export interface PipelineExecutionState {
   errorCount: number;
   startedAt: string | null;
   completedAt: string | null;
+  executionDurationMs: number | null;
   lastTransitionAt: string | null;
   lastExecutedAt: string | null;
+  executionHistory: PipelineExecutionRunSummary[];
   error: PipelineExecutionError | null;
 }
 

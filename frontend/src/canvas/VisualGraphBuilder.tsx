@@ -177,6 +177,7 @@ export const VisualGraphBuilder: React.FC = () => {
   } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showEdgeLabels, setShowEdgeLabels] = useState<boolean>(true);
+  const [animateEdges, setAnimateEdges] = useState<boolean>(true);
   const [actionError, setActionError] = useState<{
     title: string;
     message: string;
@@ -507,7 +508,7 @@ export const VisualGraphBuilder: React.FC = () => {
     return edges.map((edge) => {
       const state = edgeStates[edge.id];
       const edgeStatus = state?.status ?? 'idle';
-      const isAnimated = state?.isAnimated ?? false;
+      const isAnimated = animateEdges && (state?.isAnimated ?? false);
       const markerColor = markerColorMap[edgeStatus] ?? '#475569';
       const dynamicLabel = showEdgeLabels
         ? (typeof edge.label === 'string' && edge.label.trim() !== ''
@@ -518,6 +519,7 @@ export const VisualGraphBuilder: React.FC = () => {
       return {
         ...edge,
         animated: isAnimated,
+        interactionWidth: 24,
         label: dynamicLabel,
         labelBgPadding: [6, 3] as [number, number],
         labelBgBorderRadius: 6,
@@ -531,7 +533,7 @@ export const VisualGraphBuilder: React.FC = () => {
         },
       };
     });
-  }, [edges, edgeStates, showEdgeLabels]);
+  }, [edges, edgeStates, showEdgeLabels, animateEdges]);
 
   const { latestReadings } = useWebSocket();
 
@@ -852,7 +854,18 @@ export const VisualGraphBuilder: React.FC = () => {
                         : 'bg-slate-800 border-slate-700 text-slate-400'
                     }`}
                   >
-                    {showEdgeLabels ? 'Edge Labels: ON' : 'Edge Labels: OFF'}
+                    {showEdgeLabels ? 'Labels: ON' : 'Labels: OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnimateEdges((prev) => !prev)}
+                    className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold transition-colors ${
+                      animateEdges
+                        ? 'bg-emerald-950/70 border-emerald-700/70 text-emerald-300'
+                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {animateEdges ? 'Motion: ON' : 'Motion: OFF'}
                   </button>
                 </div>
               </Panel>

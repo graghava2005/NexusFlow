@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Cpu,
@@ -8,14 +8,21 @@ import {
   WifiOff,
   Clock,
   MapPin,
+  GitBranch,
 } from 'lucide-react';
 import { Device, TelemetryReading } from '../types';
 import { useTelemetry } from '../hooks/useTelemetry';
+import { useWebSocket } from '../contexts/WebSocketContext';
 import { ConnectionStatus } from '../components/common/ConnectionStatus';
 import { ErrorMessage } from '../components/common/ErrorMessage';
 import { SensorMetricCard } from './SensorMetricCard';
 import { SensorStatus } from './SensorStatus';
 import '../styles/TelemetryDashboard.css';
+
+export interface TelemetryDashboardProps {
+  initialDeviceId?: string;
+  onNavigateToRules?: () => void;
+}
 
 interface CombinedDeviceView {
   deviceId: string;
@@ -57,9 +64,23 @@ function computeRange(
   };
 }
 
-export const TelemetryDashboard: React.FC = () => {
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('all');
+export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
+  initialDeviceId = 'all',
+  onNavigateToRules,
+}) => {
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(initialDeviceId);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedDeviceId(initialDeviceId);
+  }, [initialDeviceId]);
+
+  const { graphStatuses } = useWebSocket();
+  const activePipelinesCount = useMemo(
+    () =>
+      Object.values(graphStatuses).filter((g) => g.status === 'active').length,
+    [graphStatuses]
+  );
 
   const {
     readingsByDevice,
@@ -237,6 +258,20 @@ export const TelemetryDashboard: React.FC = () => {
             />
             <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
+
+          {onNavigateToRules && (
+            <button
+              type="button"
+              onClick={onNavigateToRules}
+              className="nf-dashboard-btn nf-dashboard-btn--primary"
+            >
+              <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                Flow Studio
+                {activePipelinesCount > 0 ? ` (${activePipelinesCount} Live)` : ''}
+              </span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -294,9 +329,10 @@ export const TelemetryDashboard: React.FC = () => {
       {activeErrorMessage && (hasData || deviceEntries.length > 0) && (
         <ErrorMessage
           compact
-          variant={isConnected ? 'warning' : 'error'}
+          severity={isConnected ? 'warning' : 'error'}
           title={isConnected ? 'Telemetry Snapshot Warning' : 'Telemetry Stream Disconnected'}
           message={activeErrorMessage}
+          timestamp={lastUpdated ?? undefined}
           onRetry={() => {
             if (!isConnected) {
               reconnect();

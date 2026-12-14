@@ -14,7 +14,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { SimulatorPage } from './pages/SimulatorPage';
 import { TelemetryDashboard } from './dashboard/TelemetryDashboard';
 import { api } from './services/api';
-import { Activity, LayoutGrid, LineChart as LineChartIcon } from 'lucide-react';
+import { Activity, GitBranch, LayoutGrid, LineChart as LineChartIcon } from 'lucide-react';
 
 export const AppContent: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -25,7 +25,10 @@ export const AppContent: React.FC = () => {
   const [isSimRunning, setIsSimRunning] = useState(true);
   const [alertStats, setAlertStats] = useState({ active_total: 0, critical: 0, warning: 0, info: 0 });
 
-  const { subscribeAlerts } = useWebSocket();
+  const { subscribeAlerts, graphStatuses, isConnected } = useWebSocket();
+  const activePipelineCount = Object.values(graphStatuses).filter(
+    (g) => g.status === 'active'
+  ).length;
 
   // Load simulator state and alert stats
   useEffect(() => {
@@ -111,8 +114,36 @@ export const AppContent: React.FC = () => {
                   <span>Telemetry Studio</span>
                 </button>
               </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span
+                  className={`px-2.5 py-1 rounded-full border font-medium ${
+                    isConnected
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                      : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {activePipelineCount > 0
+                    ? `${activePipelineCount} Pipeline${activePipelineCount > 1 ? 's' : ''} Active`
+                    : isConnected
+                    ? 'Stream Ready'
+                    : 'Stream Offline'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentTab('rules')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700 font-semibold transition-colors"
+                >
+                  <GitBranch className="w-3.5 h-3.5" />
+                  <span>Open Flow Studio</span>
+                </button>
+              </div>
             </div>
-            {telemetryView === 'dashboard' ? <TelemetryDashboard /> : <TelemetryPage />}
+            {telemetryView === 'dashboard' ? (
+              <TelemetryDashboard onNavigateToRules={() => setCurrentTab('rules')} />
+            ) : (
+              <TelemetryPage />
+            )}
           </div>
         );
       case 'rules':

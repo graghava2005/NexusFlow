@@ -33,8 +33,9 @@ import { NodeConfigInspector } from './NodeConfigInspector';
 import { api } from '../services/api';
 import { VisualGraphDefinition } from '../types';
 import { useExecutionState } from '../hooks/useExecutionState';
+import { useWebSocket } from '../contexts/WebSocketContext';
 import { ConnectionStatus } from '../components/common/ConnectionStatus';
-import { ErrorMessage } from '../components/common/ErrorMessage';
+import { ErrorMessage, ErrorSeverity } from '../components/common/ErrorMessage';
 import '../styles/ExecutionNodes.css';
 import '../styles/ExecutionEdges.css';
 
@@ -416,24 +417,46 @@ export const VisualGraphBuilder: React.FC = () => {
     });
   }, [edges, edgeStates]);
 
+  const { latestReadings } = useWebSocket();
+
+  const selectedSourceReading = useMemo(() => {
+    if (!selectedNode) return null;
+    const devId =
+      typeof selectedNode.data?.deviceId === 'string'
+        ? selectedNode.data.deviceId
+        : null;
+    if (!devId) return null;
+    return latestReadings[devId] ?? null;
+  }, [selectedNode, latestReadings]);
+
   const activeEdgeCount = useMemo(
     () => Object.values(edgeStates).filter((s) => s.status === 'active' || s.status === 'alert').length,
     [edgeStates]
   );
 
-  const activeErrorBanner = actionError
-    ? actionError
+  const activeErrorBanner: {
+    title: string;
+    message: string;
+    severity: ErrorSeverity;
+    details?: string[];
+    timestamp?: string;
+    retryAction?: () => void;
+  } | null = actionError
+    ? { ...actionError, severity: 'error' }
     : validationResult && !validationResult.isValid
     ? {
         title: 'Pipeline Validation Error',
         message: 'Resolve the structural or configuration errors below before activating.',
+        severity: 'warning',
         details: validationResult.errors,
       }
     : runtimeError
     ? {
         title: runtimeError.title,
         message: runtimeError.message,
+        severity: 'critical',
         details: runtimeError.details,
+        timestamp: runtimeError.timestamp,
       }
     : null;
 
@@ -584,10 +607,13 @@ export const VisualGraphBuilder: React.FC = () => {
         <div className="px-4 py-2 border-b border-slate-800 bg-slate-950/70">
           <ErrorMessage
             compact
+            collapsibleDetails
+            severity={activeErrorBanner.severity}
             title={activeErrorBanner.title}
             message={activeErrorBanner.message}
             details={activeErrorBanner.details}
-            onRetry={actionError?.retryAction}
+            timestamp={activeErrorBanner.timestamp}
+            onRetry={activeErrorBanner.retryAction}
             onDismiss={() => {
               setActionError(null);
               setValidationResult(null);
@@ -708,6 +734,11 @@ export const VisualGraphBuilder: React.FC = () => {
               {executionState.failedNodeIds.length > 0 && (
                 <span className="text-rose-400 font-mono">
                   • {executionState.failedNodeIds.length} failed
+                </span>
+              )}
+              {selectedSourceReading && (
+                <span className="text-emerald-300 font-mono">
+                  • {selectedSourceReading.device_id}: {selectedSourceReading.temperature.toFixed(1)}°C
                 </span>
               )}
             </Panel>

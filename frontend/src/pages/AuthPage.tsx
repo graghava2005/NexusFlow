@@ -5,8 +5,8 @@ import { Activity, ShieldCheck, ArrowRight, Lock, Mail, User as UserIcon, Sparkl
 export const AuthPage: React.FC = () => {
   const { login, register, demoLogin, isLoading } = useAuth();
   const [isRegistering, setIsRegistering] = useState(false);
-  const [email, setEmail] = useState('demo@nexusflow.io');
-  const [password, setPassword] = useState('Demo@12345');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState('operator');
   const [error, setError] = useState<string | null>(null);
@@ -66,15 +66,14 @@ export const AuthPage: React.FC = () => {
               <span>Internship Evaluation Demo</span>
             </div>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-              Ready to Test
+              Shared demo
             </span>
           </div>
 
-          <div className="text-xs text-slate-300 font-mono space-y-0.5 bg-black/40 p-2.5 rounded-xl border border-slate-800">
-            <div><span className="text-slate-500">Email:</span> demo@nexusflow.io</div>
-            <div><span className="text-slate-500">Password:</span> Demo@12345</div>
-            <div><span className="text-slate-500">Role:</span> Lead IoT Engineer (Admin)</div>
-          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            Explore simulated devices and live rules. This workspace is shared with other visitors.
+            Use sample data only.
+          </p>
 
           <button
             type="button"
@@ -82,7 +81,7 @@ export const AuthPage: React.FC = () => {
             disabled={isLoading}
             className="mt-3 w-full py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 flex items-center justify-center gap-2 shadow-md transition-all glow-cyan"
           >
-            <span>⚡ 1-Click Instant Demo Login</span>
+            <span>{isLoading ? 'Connecting to NexusFlow…' : '⚡ 1-Click Instant Demo Login'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -182,7 +181,6 @@ export const AuthPage: React.FC = () => {
                   className="w-full px-3 py-2.5 bg-nexus-secondary border border-nexus-border rounded-xl text-sm text-slate-100 focus:outline-none focus:border-cyan-500 transition-colors"
                 >
                   <option value="operator">Operator (Monitoring & Rule Triggering)</option>
-                  <option value="admin">Administrator (Full Control)</option>
                   <option value="viewer">Viewer (Read-only)</option>
                 </select>
               </div>

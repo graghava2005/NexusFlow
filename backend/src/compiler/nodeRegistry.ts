@@ -186,7 +186,7 @@ export const NODE_DEFINITIONS: Record<string, NodeDefinition> = {
     displayName: 'HTTP Webhook',
     description: 'Dispatches signed JSON POST payload to an external endpoint with retry',
     defaultConfig: {
-      url: 'http://127.0.0.1:8000/api/mock-webhook-receiver',
+      url: '/api/mock-webhook-receiver',
       retries: 3,
       timeoutMs: 4000,
     },

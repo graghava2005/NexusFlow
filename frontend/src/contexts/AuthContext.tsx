@@ -6,6 +6,7 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  initializing: boolean;
   login: (email: string, pass: string) => Promise<void>;
   demoLogin: () => Promise<void>;
   register: (fullName: string, email: string, pass: string, role?: string) => Promise<void>;
@@ -17,6 +18,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const initAuth = async () => {
@@ -38,32 +40,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (email: string, pass: string) => {
-    setIsLoading(true);
+    setSubmitting(true);
     try {
       const res = await api.login(email, pass);
       setUser(res.user);
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
   const demoLogin = async () => {
-    setIsLoading(true);
+    setSubmitting(true);
     try {
       const res = await api.demoLogin();
       setUser(res.user);
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
   const register = async (fullName: string, email: string, pass: string, role = 'operator') => {
-    setIsLoading(true);
+    setSubmitting(true);
     try {
       const res = await api.register(fullName, email, pass, role);
       setUser(res.user);
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
@@ -76,7 +78,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider value={{
       user,
       isAuthenticated: !!user,
-      isLoading,
+      isLoading: isLoading || submitting,
+      initializing: isLoading,
       login,
       demoLogin,
       register,

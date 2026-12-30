@@ -1,3 +1,5 @@
+import { config } from '../config/environment.js';
+
 export interface WebhookDeliveryRecord {
   id: string;
   url: string;
@@ -21,6 +23,12 @@ export class WebhookService {
         return { valid: false, reason: 'Invalid protocol: only http and https are allowed' };
       }
 
+      if (config.production) {
+        const allowed = (process.env.WEBHOOK_ALLOWED_URLS || '').split(',').map(s => s.trim());
+        if (parsed.protocol !== 'https:' || !allowed.includes(parsed.href)) {
+          return { valid: false, reason: 'Destination is not enabled on this deployment' };
+        }
+      }
       const hostname = parsed.hostname.toLowerCase();
       // Block common cloud metadata IPs
       if (hostname === '169.254.169.254' || hostname === 'metadata.google.internal' || hostname === 'instance-data') {
@@ -42,6 +50,19 @@ export class WebhookService {
   }): Promise<WebhookDeliveryRecord> {
     const { url, payload, headers = {}, retries = 3, timeoutMs = 4000 } = params;
 
+    if (url === '/api/mock-webhook-receiver' || url === 'http://127.0.0.1:8000/api/mock-webhook-receiver') {
+      // The built-in mock action is handled by this process on every host.
+      const response = await fetch('http://127.0.0.1:' + config.port + '/api/mock-webhook-receiver', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        redirect: 'error', signal: AbortSignal.timeout(4000),
+      });
+      const record: WebhookDeliveryRecord = {
+        id: 'wh-' + Date.now(), url: '/api/mock-webhook-receiver', attempt: 1, statusCode: response.status,
+        status: response.ok ? 'SUCCESS' : 'FAILED', latencyMs: 0, timestamp: new Date(), payload,
+      };
+      this.recordDelivery(record);
+      return record;
+    }
     const validation = this.validateUrl(url);
     if (!validation.valid) {
       const record: WebhookDeliveryRecord = {
@@ -62,14 +83,14 @@ export class WebhookService {
     let attempt = 0;
     const startTime = Date.now();
 
-    while (attempt < retries) {
+    while (attempt < Math.min(4, retries)) {
       attempt++;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), Math.min(10000, timeoutMs));
 
       try {
         const response = await fetch(url, {
-          method: 'POST',
+          method: 'POST', redirect: 'error',
           headers: {
             'Content-Type': 'application/json',
             'User-Agent': 'NexusFlow-Webhook-Engine/1.0',

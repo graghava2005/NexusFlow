@@ -1,6 +1,6 @@
 import { MongoClient, Db, Collection } from 'mongodb';
 import { config } from '../config/environment.js';
-import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 
 let client: MongoClient | null = null;
 let db: Db | null = null;
@@ -84,9 +84,11 @@ export interface ExecutionLogDocument {
 export async function connectDatabase(): Promise<Db> {
   if (db) return db;
 
-  client = new MongoClient(config.mongoUri);
+  // Reuse one pool across the dashboard's eight concurrent queries and simulator writes.
+  // Bound startup time so a bad Atlas connection fails promptly during a deploy.
+  client = new MongoClient(config.mongoUri, { serverSelectionTimeoutMS: 15000, maxPoolSize: 12 });
   await client.connect();
-  console.log(`[MongoDB] Connected successfully to ${config.mongoUri}`);
+  console.log('[MongoDB] Connected');
   db = client.db(config.dbName);
 
   await initializeCollections(db);
@@ -239,12 +241,12 @@ async function seedInitialData(database: Db): Promise<void> {
   const usersCol = database.collection('users');
   const userCount = await usersCol.countDocuments({ email: 'demo@nexusflow.io' });
   if (userCount === 0) {
-    const passwordHash = await bcrypt.hash('Demo@12345', 10);
+    const passwordHash = randomBytes(32).toString('hex');
     await usersCol.insertOne({
       email: 'demo@nexusflow.io',
       passwordHash,
       fullName: 'NexusFlow Demo Operator',
-      role: 'admin',
+      role: 'operator',
       isActive: true,
       createdAt: new Date(),
     });

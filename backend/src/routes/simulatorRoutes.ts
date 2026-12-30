@@ -66,7 +66,10 @@ router.post('/inject', async (req: Request, res: Response) => {
 // POST /api/simulator/batch
 router.post('/batch', async (req: Request, res: Response) => {
   try {
-    const count = parseInt(req.body.count || '50', 10);
+    const count = Number(req.body.count ?? 50);
+    if (!Number.isInteger(count) || count < 1 || count > 5000) {
+      return res.status(400).json({ error: 'Batch size must be between 1 and 5000' });
+    }
     const deviceId = req.body.deviceId || req.body.device_id || 'TURBINE-001';
     const inserted = await simulator.generateBatch(count, deviceId);
     res.json({ success: true, insertedCount: inserted });

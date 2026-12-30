@@ -1,3 +1,4 @@
+import { config } from '../config/environment.js';
 import { telemetryService } from '../ingestion/telemetryService.js';
 
 export interface DeviceSimState {
@@ -17,7 +18,7 @@ export interface DeviceSimState {
 export class DeviceSimulator {
   private isRunning = false;
   private isPaused = false;
-  private intervalMs = 2500;
+  private intervalMs = config.simulatorIntervalMs;
   private timer: NodeJS.Timeout | null = null;
   private generatedCount = 0;
   private activeDeviceIds: Set<string> = new Set([
@@ -140,7 +141,8 @@ export class DeviceSimulator {
   }
 
   setInterval(ms: number): void {
-    this.intervalMs = Math.max(100, ms);
+    if (!Number.isFinite(ms)) return;
+    this.intervalMs = Math.max(config.production ? 1000 : 100, ms);
     if (this.isRunning && !this.isPaused) {
       if (this.timer) clearTimeout(this.timer);
       this.scheduleNextTick();

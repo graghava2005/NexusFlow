@@ -2,7 +2,8 @@ import express from 'express';
 import http from 'http';
 import cors from 'cors';
 import { config } from './config/environment.js';
-import { connectDatabase, closeDatabase } from './database/mongo.js';
+import { requireSession } from './config/session.js';
+import { connectDatabase, closeDatabase, getDatabase } from './database/mongo.js';
 import { wsHub } from './websockets/hub.js';
 import { pipelineManager } from './compiler/pipelineManager.js';
 import { simulator } from './simulator/deviceSimulator.js';
@@ -22,7 +23,7 @@ import rulesRoutes from './routes/rulesRoutes.js';
 export const app = express();
 
 app.use(cors({
-  origin: '*', // Allow local development clients
+  origin: config.corsOrigins,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
@@ -31,7 +32,13 @@ app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
 // Health Check Endpoints
-app.get('/health', (_req, res) => {
+app.get('/health', async (_req, res) => {
+  try {
+    await getDatabase().command({ ping: 1 }, { timeoutMS: 3000 });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+    return;
+  }
   res.json({
     status: 'ok',
     service: 'NexusFlow Reactive Rule Engine',
@@ -42,7 +49,12 @@ app.get('/health', (_req, res) => {
   });
 });
 
-// Mount API routes
+// Authenticate before granting access to shared simulator state.
+app.use('/api/auth', authRoutes);
+app.post('/api/mock-webhook-receiver', (_req, res) => {
+  res.json({ received: true, timestamp: new Date().toISOString() });
+});
+app.use('/api', requireSession);
 app.use('/api/telemetry', telemetryRoutes);
 app.use('/api/graphs', graphRoutes);
 app.use('/api/devices', deviceRoutes);
@@ -50,23 +62,14 @@ app.use('/api/alerts', alertRoutes);
 app.use('/api/simulator', simulatorRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/sms', smsRoutes);
-app.use('/api/auth', authRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/rules', rulesRoutes);
 
-// Mock Webhook Receiver endpoint
-app.post('/api/mock-webhook-receiver', (req, res) => {
-  console.log('[Mock Webhook Target] Successfully received payload:', req.body);
-  res.json({ received: true, timestamp: new Date().toISOString() });
-});
-
 // Error handling middleware
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('[Unhandled Server Error]:', err);
-  res.status(500).json({
-    error: 'Internal Server Error',
-    message: err.message,
-  });
+  const status = err.status === 400 || err.status === 413 ? err.status : 500;
+  console.error('Request failed', status);
+  res.status(status).json({ error: status === 500 ? 'Internal Server Error' : 'Invalid request body' });
 });
 
 const server = http.createServer(app);
@@ -85,13 +88,16 @@ async function startServer(): Promise<void> {
     server.listen(config.port, '0.0.0.0', () => {
       console.log(`===================================================================`);
       console.log(`⚡ NexusFlow Reactive Engine & Ingestion API running on port ${config.port}`);
-      console.log(`📡 WebSocket Hub available on ws://127.0.0.1:${config.port}`);
+      console.log('WebSocket hub ready on /ws');
       console.log(`🍃 Native MongoDB Time-Series collection active`);
       console.log(`🔀 RxJS Stream Compiler ready`);
       console.log(`===================================================================`);
     });
   } catch (err) {
-    console.error('Fatal startup error:', err);
+    const code = (err as { code?: unknown })?.code;
+    const reason = code === 8000 || code === 18 ? 'MongoDB authentication failed' :
+      err instanceof Error ? err.name : 'Unknown error';
+    console.error('Server initialization failed:', reason, typeof code === 'number' ? code : '');
     process.exit(1);
   }
 }

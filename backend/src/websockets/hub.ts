@@ -1,5 +1,7 @@
 import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
+import { config } from '../config/environment.js';
+import { verifySession } from '../config/session.js';
 
 export interface WebSocketEvent<T = any> {
   event: string;
@@ -14,21 +16,29 @@ class WebSocketHub {
   private clients: Set<WebSocket> = new Set();
 
   init(server: Server): void {
-    this.wss = new WebSocketServer({ server });
+    this.wss = new WebSocketServer({
+      server, path: '/ws', maxPayload: 4096,
+      verifyClient: ({ origin }: { origin: string }) => !origin || config.corsOrigins.includes(origin),
+    });
 
-    this.wss.on('connection', (ws: WebSocket, req) => {
-      this.clients.add(ws);
-      const url = req.url || '/';
-
-      // Send initial connection ack
-      ws.send(JSON.stringify({
-        event: 'connected',
-        url,
-        message: 'Connected to NexusFlow Real-time Stream Hub',
-        timestamp: new Date().toISOString(),
-      }));
-
+    this.wss.on('connection', (ws: WebSocket) => {
+      let timeout = setTimeout(() => ws.close(1008, 'Sign-in timeout'), 10000);
+      ws.once('message', data => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        try {
+          const claims = verifySession(JSON.parse(data.toString()).token);
+          clearTimeout(timeout);
+          timeout = setTimeout(() => ws.close(1008, 'Session expired'), claims.exp! * 1000 - Date.now());
+          this.clients.add(ws);
+          ws.send(JSON.stringify({
+            event: 'connected', url: '/ws', timestamp: new Date().toISOString(),
+          }));
+        } catch {
+          ws.close(1008, 'Sign in required');
+        }
+      });
       ws.on('close', () => {
+        clearTimeout(timeout);
         this.clients.delete(ws);
       });
 

@@ -60,11 +60,11 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="h-16 bg-nexus-secondary/70 border-b border-nexus-border backdrop-blur-md sticky top-0 z-30 flex items-center justify-between px-4 lg:px-8">
+    <header className="min-h-16 py-2 flex-wrap gap-2 bg-nexus-secondary/70 border-b border-nexus-border backdrop-blur-md sticky top-0 z-30 flex items-center justify-between px-3 lg:px-8">
       {/* Left: Mobile trigger & Breadcrumbs */}
       <div className="flex items-center gap-3">
         <button
-          onClick={onMobileMenuToggle}
+          aria-label="Open navigation" onClick={onMobileMenuToggle}
           className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 md:hidden"
         >
           <Menu className="w-5 h-5" />
@@ -83,7 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right: Live Status pills, Simulator Controls, Anomaly Quick Trigger */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 max-sm:w-full max-sm:justify-between">
         {/* WebSocket Connection Pill */}
         <div 
           className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
@@ -96,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
             <>
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <Wifi className="w-3.5 h-3.5 hidden sm:inline" />
-              <span>Live WS Stream</span>
+              <span className="hidden sm:inline">Live WS Stream</span><span className="sm:hidden">Live</span>
             </>
           ) : (
             <>
@@ -119,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
           {isSimRunning ? (
             <>
               <Pause className="w-3.5 h-3.5 fill-cyan-400 text-cyan-400" />
-              <span className="hidden sm:inline">Sim: 3s Loop</span>
+              <span className="hidden sm:inline">Simulator On</span>
               <span className="sm:hidden">Active</span>
             </>
           ) : (

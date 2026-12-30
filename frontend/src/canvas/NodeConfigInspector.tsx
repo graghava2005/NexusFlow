@@ -189,7 +189,7 @@ export const NodeConfigInspector: React.FC<InspectorProps> = ({
               <label className="block text-slate-300 font-medium mb-1">Target Endpoint URL</label>
               <input
                 type="url"
-                value={(data.url as string) || 'http://127.0.0.1:8000/api/mock-webhook-receiver'}
+                value={(data.url as string) || '/api/mock-webhook-receiver'}
                 onChange={(e) => handleChange('url', e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-500"
               />

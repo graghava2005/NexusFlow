@@ -1,3 +1,6 @@
+import { WS_URL } from './endpoints';
+import { api } from './api';
+
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected' | 'error';
 
 export type ConnectionHealth = 'healthy' | 'degraded' | 'connecting' | 'offline';
@@ -38,9 +41,7 @@ const HEARTBEAT_CHECK_INTERVAL_MS = 15000;
 const STALE_STREAM_THRESHOLD_MS = 45000;
 
 export function resolveWebSocketUrl(): string {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const host = window.location.host;
-  return `${protocol}//${host}/ws`;
+  return WS_URL;
 }
 
 /**
@@ -165,7 +166,7 @@ class WebSocketClient {
       this.socket = ws;
 
       this.connectTimeoutTimer = setTimeout(() => {
-        if (this.socket !== ws || ws.readyState !== WebSocket.CONNECTING) return;
+        if (this.socket !== ws || this.snapshot.status === 'connected') return;
         this.hadError = true;
         this.updateSnapshot({
           status: 'error',
@@ -177,21 +178,8 @@ class WebSocketClient {
 
       ws.onopen = () => {
         if (this.socket !== ws) return;
-        this.clearConnectTimeout();
-        this.hadError = false;
-        const latency =
-          this.connectStartedAt !== null ? Math.max(1, Date.now() - this.connectStartedAt) : null;
-        this.connectStartedAt = null;
-        this.updateSnapshot({
-          status: 'connected',
-          health: 'healthy',
-          lastError: null,
-          reconnectAttempt: 0,
-          nextRetryAt: null,
-          lastConnectedAt: new Date().toISOString(),
-          connectLatencyMs: latency,
-          isStale: false,
-        });
+        // Keep credentials out of request URLs and access logs.
+        ws.send(JSON.stringify({ token: api.getToken() }));
       };
 
       ws.onmessage = (event: MessageEvent) => {
@@ -202,7 +190,13 @@ class WebSocketClient {
           const nextCount = this.snapshot.messagesReceived + 1;
 
           if (parsed.event === 'connected') {
+            this.clearConnectTimeout();
+            this.hadError = false;
+            const latency = this.connectStartedAt ? Date.now() - this.connectStartedAt : null;
+            this.connectStartedAt = null;
             this.updateSnapshot({
+              lastConnectedAt: now,
+              connectLatencyMs: latency,
               status: 'connected',
               health: 'healthy',
               lastError: null,

@@ -1,3 +1,4 @@
+import { useAuth } from './AuthContext';
 import React, {
   createContext,
   useContext,
@@ -188,7 +189,17 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     websocketClient.reconnect();
   }, []);
 
+  const { isAuthenticated } = useAuth();
   useEffect(() => {
+    if (!isAuthenticated) {
+      setLatestReadings({});
+      setRecentTelemetryStream([]);
+      setActiveToasts([]);
+      setNodeExecutions({});
+      setGraphStatuses({});
+      setStatusSnapshot(websocketClient.getSnapshot());
+      return;
+    }
     const unsubStatus = websocketClient.subscribeStatus((nextSnapshot) => {
       setStatusSnapshot(nextSnapshot);
     });
@@ -291,7 +302,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       lastTelemetryTimestampByDevice.current.clear();
       websocketClient.release();
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const isConnected = statusSnapshot.status === 'connected';
 

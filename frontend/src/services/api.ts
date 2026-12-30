@@ -4,7 +4,7 @@ import {
   VisualGraphDefinition, ActivePipeline
 } from '../types';
 
-const API_BASE = '/api';
+import { API_BASE } from './endpoints';
 
 class ApiService {
   private token: string | null = null;
@@ -45,7 +45,10 @@ class ApiService {
       return {} as T;
     }
 
-    const data = await response.json().catch(() => ({}));
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error('The API is unavailable or starting up. Please retry shortly.');
+    }
+    const data = await response.json();
 
     if (!response.ok) {
       const errorMsg = data.detail || data.error || response.statusText || 'Request failed';
@@ -296,12 +299,23 @@ class ApiService {
   }
 
   async getAnalyticsReport(): Promise<any> {
-    return this.request('/analytics/dashboard-stats');
+    return this.request('/analytics/report');
   }
 
-  getExportCsvUrl(type: 'telemetry' | 'alerts', deviceId?: string): string {
-    const q = deviceId ? `&deviceId=${deviceId}` : '';
-    return `${API_BASE}/analytics/export/csv?type=${type}${q}`;
+  async downloadCsv(type: 'telemetry' | 'alerts', deviceId?: string) {
+    const params = new URLSearchParams({ type });
+    if (deviceId && deviceId !== 'all') params.set('deviceId', deviceId);
+    const response = await fetch(API_BASE + '/analytics/export/csv?' + params, {
+      headers: { Authorization: 'Bearer ' + this.token },
+    });
+    if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) {
+      throw new Error('Could not download the report. Please sign in and try again.');
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await response.blob());
+    link.download = 'nexusflow_' + type + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
 
   // --- Simulator ---

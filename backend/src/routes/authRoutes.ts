@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { getDatabase } from '../database/mongo.js';
@@ -8,7 +9,7 @@ const router = Router();
 
 function generateToken(user: any): string {
   return jwt.sign(
-    { id: user._id.toString(), email: user.email, role: user.role },
+    { id: user._id.toString(), email: user.email, role: user.email === 'demo@nexusflow.io' ? 'operator' : user.role },
     config.jwtSecret,
     { expiresIn: '7d' }
   );
@@ -18,10 +19,13 @@ function generateToken(user: any): string {
 router.post('/login', async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
+    if (typeof email !== 'string' || typeof password !== 'string' || email.trim().toLowerCase() === 'demo@nexusflow.io') {
+      return res.status(401).json({ detail: 'Use the demo button or enter your own credentials.' });
+    }
     const db = getDatabase();
-    const user = await db.collection('users').findOne({ email: email?.toLowerCase() });
+    const user = await db.collection('users').findOne({ email: email.trim().toLowerCase() });
 
-    if (!user) {
+    if (!user || user.isActive === false) {
       return res.status(401).json({ detail: 'Invalid email or password' });
     }
 
@@ -55,12 +59,12 @@ router.post('/demo-login', async (_req: Request, res: Response) => {
     let user = await db.collection('users').findOne({ email: 'demo@nexusflow.io' });
 
     if (!user) {
-      const passwordHash = await bcrypt.hash('Demo@12345', 10);
+      const passwordHash = randomBytes(32).toString('hex');
       const insert = await db.collection('users').insertOne({
         email: 'demo@nexusflow.io',
         passwordHash,
         fullName: 'NexusFlow Demo Operator',
-        role: 'admin',
+        role: 'operator',
         isActive: true,
         createdAt: new Date(),
       });
@@ -75,7 +79,7 @@ router.post('/demo-login', async (_req: Request, res: Response) => {
         id: user!._id.toString(),
         email: user!.email,
         full_name: user!.fullName,
-        role: user!.role,
+        role: 'operator',
         is_active: user!.isActive,
         created_at: user!.createdAt?.toISOString ? user!.createdAt.toISOString() : user!.createdAt,
       },
@@ -88,20 +92,22 @@ router.post('/demo-login', async (_req: Request, res: Response) => {
 // POST /api/auth/register
 router.post('/register', async (req: Request, res: Response) => {
   try {
-    const { email, password, full_name, role = 'operator' } = req.body;
-    if (!email || !password) {
+    const { email, password, full_name } = req.body;
+    const role = req.body.role === 'viewer' ? 'viewer' : 'operator';
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password ||
+        (full_name !== undefined && typeof full_name !== 'string')) {
       return res.status(400).json({ detail: 'Email and password required' });
     }
 
     const db = getDatabase();
-    const existing = await db.collection('users').findOne({ email: email.toLowerCase() });
+    const existing = await db.collection('users').findOne({ email: email.trim().toLowerCase() });
     if (existing) {
       return res.status(400).json({ detail: 'User with this email already exists' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const result = await db.collection('users').insertOne({
-      email: email.toLowerCase(),
+      email: email.trim().toLowerCase(),
       passwordHash,
       fullName: full_name || email.split('@')[0],
       role,

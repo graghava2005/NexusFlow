@@ -52,15 +52,8 @@ export const AnalyticsPage: React.FC = () => {
     loadData();
   }, []);
 
-  const handleExportTelemetryCsv = () => {
-    const url = api.getExportCsvUrl('telemetry', selectedDevice);
-    window.open(url, '_blank');
-  };
-
-  const handleExportAlertsCsv = () => {
-    const url = api.getExportCsvUrl('alerts', selectedDevice);
-    window.open(url, '_blank');
-  };
+  const download = (type: 'telemetry' | 'alerts') =>
+    api.downloadCsv(type, selectedDevice).catch(error => window.alert(error.message));
 
   const alertFreqData = report ? [
     { name: 'Critical', count: report.alert_frequency_by_severity?.critical ?? 0, fill: '#EF4444' },
@@ -85,7 +78,7 @@ export const AnalyticsPage: React.FC = () => {
         {/* CSV Export Buttons */}
         <div className="flex items-center gap-2">
           <button
-            onClick={handleExportTelemetryCsv}
+            onClick={() => download('telemetry')}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 transition-colors shadow-sm"
           >
             <FileSpreadsheet className="w-4 h-4 text-cyan-400" />
@@ -93,7 +86,7 @@ export const AnalyticsPage: React.FC = () => {
           </button>
 
           <button
-            onClick={handleExportAlertsCsv}
+            onClick={() => download('alerts')}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 transition-colors shadow-sm"
           >
             <Download className="w-4 h-4 text-red-400" />
@@ -107,7 +100,7 @@ export const AnalyticsPage: React.FC = () => {
         <div className="bg-nexus-card border border-nexus-border rounded-2xl p-5">
           <span className="text-xs font-semibold uppercase text-slate-400">Fleet Availability</span>
           <p className="text-2xl font-extrabold text-emerald-400 mt-2">
-            {report?.overview ? ((report.overview.online_devices / (report.overview.total_devices || 1)) * 100).toFixed(1) : '99.4'}%
+            {report?.overview ? ((report.overview.online_devices / (report.overview.total_devices || 1)) * 100).toFixed(1) : '—'}%
           </p>
           <span className="text-[11px] text-slate-500 mt-1 block">Active online device ratio</span>
         </div>
@@ -121,7 +114,7 @@ export const AnalyticsPage: React.FC = () => {
         </div>
 
         <div className="bg-nexus-card border border-nexus-border rounded-2xl p-5">
-          <span className="text-xs font-semibold uppercase text-slate-400">Rule Triggered Events</span>
+          <span className="text-xs font-semibold uppercase text-slate-400">Rule alerts</span>
           <p className="text-2xl font-extrabold text-purple-400 mt-2">
             {report?.overview?.triggered_rules_24h ?? 0}
           </p>
@@ -177,7 +170,7 @@ export const AnalyticsPage: React.FC = () => {
             Multi-Sensor Trend Comparison
           </h3>
           <p className="text-xs text-slate-400 mb-4">
-            Normalized sensor trajectory over recent ingestion ticks
+            Recent sensor readings in UTC
           </p>
 
           <div className="h-64 w-full">
@@ -215,7 +208,7 @@ export const AnalyticsPage: React.FC = () => {
               Device Fleet Performance & Mean Sensor Averages
             </h3>
             <p className="text-xs text-slate-400">
-              Aggregated historical readings, uptime availability, and triggered incident counts per node
+              Aggregated historical readings, current status, and triggered incident counts per node
             </p>
           </div>
 
@@ -236,7 +229,7 @@ export const AnalyticsPage: React.FC = () => {
             <thead className="text-[11px] uppercase tracking-wider text-slate-400 border-b border-nexus-border pb-2">
               <tr>
                 <th className="py-2.5 font-semibold">Device Node</th>
-                <th className="py-2.5 font-semibold">Uptime</th>
+                <th className="py-2.5 font-semibold">Status</th>
                 <th className="py-2.5 font-semibold">Total Telemetry</th>
                 <th className="py-2.5 font-semibold">Mean Temp</th>
                 <th className="py-2.5 font-semibold">Mean Humidity</th>
@@ -255,7 +248,7 @@ export const AnalyticsPage: React.FC = () => {
                     {stat.device_name}
                   </td>
                   <td className="py-3">
-                    <span className="text-emerald-400 font-semibold">{stat.uptime_percentage}%</span>
+                    <span className="text-emerald-400 font-semibold">{stat.status}</span>
                   </td>
                   <td className="py-3 font-mono text-slate-300">
                     {stat.total_readings.toLocaleString()}

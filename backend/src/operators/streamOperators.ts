@@ -337,7 +337,7 @@ export function createNodeOperator(
       }
 
       case 'webhook': {
-        const targetUrl = config.url || 'http://127.0.0.1:8000/api/mock-webhook-receiver';
+        const targetUrl = config.url || '/api/mock-webhook-receiver';
         const retries = Number(config.retries || 3);
         const timeoutMs = Number(config.timeoutMs || 4000);
 

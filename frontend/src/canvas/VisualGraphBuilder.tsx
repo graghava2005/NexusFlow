@@ -475,7 +475,7 @@ export const VisualGraphBuilder: React.FC<VisualGraphBuilderProps> = ({
       setNodes([
         { id: 'src-hum', type: 'humiditySensor', position: { x: 60, y: 150 }, data: { deviceId: 'HUM-002', metric: 'humidity' } },
         { id: 'thresh-hum', type: 'thresholdComparison', position: { x: 380, y: 150 }, data: { operator: '<', threshold: 25 } },
-        { id: 'wh-hum', type: 'webhook', position: { x: 700, y: 150 }, data: { url: 'http://127.0.0.1:8000/api/mock-webhook-receiver' } },
+        { id: 'wh-hum', type: 'webhook', position: { x: 700, y: 150 }, data: { url: '/api/mock-webhook-receiver' } },
       ]);
       setEdges([
         { id: 'e-h1', source: 'src-hum', target: 'thresh-hum' },

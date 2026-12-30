@@ -18,7 +18,7 @@ import { api } from './services/api';
 import { Activity, GitBranch, LayoutGrid, LineChart as LineChartIcon } from 'lucide-react';
 
 export const AppContent: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, initializing } = useAuth();
   const [currentTab, setCurrentTab] = useState<NavigationTab>('dashboard');
   const [telemetryView, setTelemetryView] = useState<'dashboard' | 'studio'>('dashboard');
   const [focusedTelemetryDeviceId, setFocusedTelemetryDeviceId] = useState<string>('all');
@@ -88,7 +88,7 @@ export const AppContent: React.FC = () => {
     }
   };
 
-  if (isLoading) {
+  if (initializing) {
     return (
       <div className="min-h-screen bg-nexus-bg flex flex-col items-center justify-center">
         <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-cyan-600 to-blue-600 flex items-center justify-center glow-cyan mb-4 animate-bounce">
@@ -235,7 +235,7 @@ export const AppContent: React.FC = () => {
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${
+        className={`min-w-0 flex-1 flex flex-col min-h-screen transition-all duration-300 ${
           isSidebarCollapsed ? 'md:ml-20' : 'md:ml-64'
         }`}
       >
@@ -250,7 +250,7 @@ export const AppContent: React.FC = () => {
         <main
           id="nexusflow-main-content"
           tabIndex={-1}
-          className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-4 focus:outline-none"
+          className="min-w-0 flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-4 focus:outline-none"
         >
           {/* Mobile Quick Navigation Bar */}
           <nav
